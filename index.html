@@ -1317,8 +1317,14 @@ window.H={root,
  fit(){requestAnimationFrame(()=>{const out=[];for(const e of texts){const w=e.clientWidth,h=e.clientHeight,t=e.textContent;if(!w||!t)continue;
   const l=t.split('\n'),n=Math.max(...l.map(x=>x.length));out.push([e,Math.floor(Math.min(100,h/(l.length*1.18),w/(n*.61)))+'px'])}
   for(const [e,f] of out)if(e.style.fontSize!=f)e.style.fontSize=f})},
- play(id,v){const u=id.replace('rbxasset://sounds/rotfield/','sounds/');const a=(audio[u]||=new Audio(u)).cloneNode();a.volume=Math.min(1,v);a.play().catch(()=>{})}
+ play(id,v){const u=id.replace('rbxasset://sounds/rotfield/','sounds/');
+  ac||=new (window.AudioContext||window.webkitAudioContext)();ac.resume();
+  audio[u]||=fetch(u).then(r=>{if(!r.ok)throw new Error('HTTP '+r.status);return r.arrayBuffer()}).then(b=>ac.decodeAudioData(b));
+  audio[u].then(buf=>{const src=ac.createBufferSource(),g=ac.createGain();src.buffer=buf;g.gain.value=Math.min(1,v);src.connect(g).connect(ac.destination);src.start()})
+  .catch(e=>{delete audio[u];soundError(u+': '+e.message)})}
 };
+let ac;
+function soundError(m){let d=document.getElementById('snderr');if(!d){d=document.createElement('p');d.id='snderr';d.style.cssText='position:fixed;left:0;bottom:0;margin:0;background:#600;color:#fff;font:12px monospace;z-index:99;pointer-events:none';document.body.appendChild(d)}d.textContent='Sound failed: '+m}
 const KEYS={Space:'Space',Period:'Period',Backslash:'BackSlash',Digit0:'Zero',Digit2:'Two',Digit7:'Seven',ArrowUp:'Up',ArrowDown:'Down',ArrowLeft:'Left',ArrowRight:'Right'};
 'One Two Three Four Five Six Seven Eight Nine'.split(' ').forEach((n,i)=>KEYS['Numpad'+(i+1)]='Keypad'+n);
 addEventListener('keydown',e=>{if(e.ctrlKey||e.metaKey||e.altKey||!window.luaKey)return;
