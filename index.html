@@ -9,12 +9,14 @@ html,body{margin:0;height:100%;background:#101012;overflow:hidden}
 #app div{position:absolute;box-sizing:border-box;background:#101012}
 #app .t{display:flex;align-items:center;justify-content:center;white-space:pre;overflow:hidden;line-height:1.15;color:#e1e1d7}
 #app .ScreenGui{inset:0}
+#app input{position:absolute;box-sizing:border-box;border:0;color:#e1e1d7;font:18px monospace;padding:0 8px}
 #app .TextButton{cursor:pointer}
 #app .TextButton:hover{filter:brightness(1.3)}
 #load{position:fixed;inset:40% 0;text-align:center;color:#e1e1d7;font-family:monospace}
 </style>
 <div id="app"></div><p id="load">Building the world…</p>
 <script type="text/plain" id="src">
+
 local js = require "js"
 local H = js.global.H
 function iter(t) if t[1] ~= nil then return ipairs(t) end return pairs(t) end
@@ -22,6 +24,8 @@ math.sign = function(n) return n > 0 and 1 or n < 0 and -1 or 0 end
 math.round = function(n) return math.floor(n + 0.5) end
 math.clamp = function(n, a, b) return math.max(a, math.min(b, n)) end
 table.find = function(t, v) for i, x in ipairs(t) do if x == v then return i end end end
+table.clear = function(t) for k in pairs(t) do t[k] = nil end end
+task = {defer = function(f) H:defer(function() f() end) end}
 table.clone = function(t) return {table.unpack(t)} end
 bit32 = {bor = function(a, b) return a | b end, band = function(a, b) return a & b end}
 local fmt = string.format
@@ -48,14 +52,33 @@ Enum = setmetatable({}, {__index = function(E, cat)
     rawset(c, name, v) return v end})
   rawset(E, cat, c) return c end})
 Instance = {new = function(class)
-  local props, el = {}, class ~= "Sound" and H:make(class) or nil
+  local props = {}
+  local helper = class == "UIStroke" or class == "UITextSizeConstraint"
+  local el = (class ~= "Sound" and not helper) and H:make(class) or nil
+  local signal = function(f) return {Connect = function(_, fn) f(fn) end} end
   local methods = {
     IsA = function(_, c) return c == class end,
     ClearAllChildren = function() el:replaceChildren() end,
-    Activated = {Connect = function(_, fn) H:click(el, function() fn() H:fit() end) end}}
+    CaptureFocus = function() el:focus() end,
+    Activated = signal(function(fn) H:click(el, function() fn() H:fit() end) end),
+    FocusLost = signal(function(fn) H:focusLost(el, function(...) fn(select(-1, ...)) H:fit() end) end)}
   return setmetatable({}, {
-    __index = function(_, k) if k == "el" then return el end return methods[k] or props[k] end,
+    __index = function(_, k)
+      if k == "el" then return el end
+      if el and k == "Text" and class == "TextBox" then return el.value end
+      if k == "AbsolutePosition" then local r = el:getBoundingClientRect() return {X = r.left, Y = r.top} end
+      if k == "AbsoluteSize" then local r = el:getBoundingClientRect() return {X = r.width, Y = r.height} end
+      return methods[k] or props[k] end,
     __newindex = function(_, k, v)
+      if helper then
+        props[k] = v
+        local to = props.Parent and props.Parent.el
+        if to and class == "UIStroke" and props.Color and props.Thickness then
+          local c = props.Color
+          H:stroke(to, fmt("rgb(%.0f,%.0f,%.0f)", c.r, c.g, c.b), props.Thickness)
+        elseif to and props.MaxTextSize then H:cap(to, props.MaxTextSize) end
+        return
+      end
       if not el then props[k] = v return end
       local a, b = v, nil
       if k == "Position" or k == "Size" then a, b = v.x, v.y
@@ -63,19 +86,20 @@ Instance = {new = function(class)
       elseif k == "TextXAlignment" or k == "TextYAlignment" then a = v.Name
       elseif k == "Parent" then a = v.el end
       if k ~= "Parent" and k ~= "Position" and k ~= "Size" then
-        if props[k] == a then return end
+        if props[k] == a and class ~= "TextBox" then return end
         props[k] = a
       end
       if type(a) ~= "table" then H:set(el, k, a, b) end
     end}) end}
-local binding, began
+local binding, began, moved
 local shift = false
 local services = {
   Players = {LocalPlayer = {WaitForChild = function() return {el = H.root} end}},
   ContextActionService = {BindActionAtPriority = function(_, _, fn) binding = fn end},
   UserInputService = {
     IsKeyDown = function() return shift end, GetFocusedTextBox = function() end,
-    InputBegan = {Connect = function(_, fn) began = fn end}},
+    InputBegan = {Connect = function(_, fn) began = fn end},
+    InputChanged = {Connect = function(_, fn) moved = fn end}},
   SoundService = {PlayLocalSound = function(_, s) H:play(s.SoundId, s.Volume) end}}
 game = {GetService = function(_, n) return services[n] end}
 script = {Parent = {FindFirstChild = function() end}}
@@ -88,6 +112,10 @@ function onKey_(...)
   H:fit()
 end
 js.global.luaKey = onKey_
+js.global.luaMouse = function(...)
+  local x, y = select(-2, ...)
+  if moved then moved({UserInputType = Enum.UserInputType.MouseMovement, Position = {X = x, Y = y}}) H:fit() end
+end
 -- ROTFIELD: turn-based survival roguelike. Put in StarterPlayer > StarterPlayerScripts as a LocalScript.
 local Players = game:GetService("Players")
 local CAS = game:GetService("ContextActionService")
@@ -98,7 +126,7 @@ local ZOOMS, zoom = {{21,15}, {35,25}, {55,39}, {81,57}}, 2
 local rng = Random.new()
 local map, loot, zombies, inv, p, log, over
 
-local ITEMS = {"canned beans","canned soup","crackers","dry rice","pasta","flour","sugar","salt","oats","peanut butter","jam","chocolate","jerky","apple","potato","onion","cooked rice","cooked pasta","porridge","stew","flatbread","baked potato","trail mix","water","dirty water","soda","juice","tea bag","coffee","hot tea","hot coffee","bandage","antibiotics","painkillers","disinfectant","sterile bandage","splint","rag","bedsheet","towel","thread","leather scrap","wood","plank","stick","scrap","pipe","wire","nails","duct tape","rope","glue","plastic bottle","tin can","paper","candle","bleach","charcoal","battery","radio part","circuit board","light bulb","broken radio","hammer","saw","sewing kit","lighter","matches","pot","pan","wrench","scissors","needle","jeans","t-shirt","leather belt","backpack","knife","kitchen knife","hatchet","bat","nail bat","crowbar","frying club","screwdriver","spear","knife spear","pitchfork","Alley Scrapping","The Heavy End","Keen Edges","Point First","Sheds and Sundries","Patch Them Up"}
+local ITEMS = {"canned beans","canned soup","crackers","dry rice","pasta","flour","sugar","salt","oats","peanut butter","jam","chocolate","jerky","apple","potato","onion","cooked rice","cooked pasta","porridge","stew","flatbread","baked potato","trail mix","water","dirty water","soda","juice","tea bag","coffee","hot tea","hot coffee","bandage","antibiotics","painkillers","disinfectant","sterile bandage","splint","rag","bedsheet","towel","thread","leather scrap","wood","plank","stick","scrap","pipe","wire","nails","duct tape","rope","glue","plastic bottle","tin can","paper","candle","bleach","charcoal","battery","radio part","circuit board","light bulb","broken radio","hammer","saw","sewing kit","lighter","matches","pot","pan","wrench","scissors","needle","jeans","t-shirt","leather belt","backpack","knife","kitchen knife","hatchet","bat","nail bat","crowbar","frying club","screwdriver","spear","knife spear","pitchfork","Alley Scrapping","The Heavy End","Keen Edges","Point First","Sheds and Sundries","Patch Them Up","Close Quarters","Footwork","Wire and Solder","The Patient Stitch","One Pot Meals","Living Off Lots"}
 local WEIGHT = {["canned beans"]=0.5, ["canned soup"]=0.5, ["crackers"]=0.2, ["dry rice"]=1, ["pasta"]=0.5, ["flour"]=1, ["sugar"]=0.5, ["salt"]=0.3, ["oats"]=0.8, ["peanut butter"]=0.5, ["jam"]=0.4, ["chocolate"]=0.1, ["jerky"]=0.2, ["apple"]=0.2, ["potato"]=0.2, ["onion"]=0.1, ["cooked rice"]=0.6, ["cooked pasta"]=0.6, ["porridge"]=0.6, ["stew"]=0.8, ["flatbread"]=0.3, ["baked potato"]=0.2, ["trail mix"]=0.3, ["water"]=1, ["dirty water"]=1, ["soda"]=0.4, ["juice"]=1, ["tea bag"]=0.01, ["coffee"]=0.2, ["hot tea"]=0.4, ["hot coffee"]=0.4, ["bandage"]=0.1, ["antibiotics"]=0.1, ["painkillers"]=0.05, ["disinfectant"]=0.3, ["sterile bandage"]=0.1, ["splint"]=0.4, ["rag"]=0.1, ["bedsheet"]=0.8, ["towel"]=0.4, ["thread"]=0.02, ["leather scrap"]=0.2, ["wood"]=2, ["plank"]=1.5, ["stick"]=0.3, ["scrap"]=1, ["pipe"]=1.5, ["wire"]=0.3, ["nails"]=0.2, ["duct tape"]=0.2, ["rope"]=0.8, ["glue"]=0.2, ["plastic bottle"]=0.05, ["tin can"]=0.05, ["paper"]=0.1, ["candle"]=0.2, ["bleach"]=1, ["charcoal"]=0.5, ["battery"]=0.4, ["radio part"]=1.2, ["circuit board"]=0.2, ["light bulb"]=0.1, ["broken radio"]=1, ["hammer"]=0.8, ["saw"]=0.7, ["sewing kit"]=0.2, ["lighter"]=0.05, ["matches"]=0.05, ["pot"]=1, ["pan"]=0.9, ["wrench"]=0.9, ["scissors"]=0.1, ["needle"]=0.01, ["jeans"]=0.6, ["t-shirt"]=0.2, ["leather belt"]=0.3, ["backpack"]=0.9, ["knife"]=0.3, ["kitchen knife"]=0.25, ["hatchet"]=0.9, ["bat"]=1.1, ["nail bat"]=1.3, ["crowbar"]=2, ["frying club"]=1.4, ["screwdriver"]=0.2, ["spear"]=1.8, ["knife spear"]=1.9, ["pitchfork"]=2.2}
 local ITEM_GLYPH = {["canned beans"]="%", ["canned soup"]="%", ["crackers"]="%", ["dry rice"]="%", ["pasta"]="%", ["flour"]="%", ["sugar"]="%", ["salt"]="%", ["oats"]="%", ["peanut butter"]="%", ["jam"]="%", ["chocolate"]="%", ["jerky"]="%", ["apple"]="%", ["potato"]="%", ["onion"]="%", ["cooked rice"]="%", ["cooked pasta"]="%", ["porridge"]="%", ["stew"]="%", ["flatbread"]="%", ["baked potato"]="%", ["trail mix"]="%", ["water"]="!", ["dirty water"]="!", ["soda"]="!", ["juice"]="!", ["tea bag"]="*", ["coffee"]="*", ["hot tea"]="!", ["hot coffee"]="!", ["bandage"]="&", ["antibiotics"]="&", ["painkillers"]="&", ["disinfectant"]="&", ["sterile bandage"]="&", ["splint"]="&", ["rag"]="*", ["bedsheet"]="*", ["towel"]="*", ["thread"]="*", ["leather scrap"]="*", ["wood"]="*", ["plank"]="*", ["stick"]="*", ["scrap"]="*", ["pipe"]="*", ["wire"]="*", ["nails"]="*", ["duct tape"]="*", ["rope"]="*", ["glue"]="*", ["plastic bottle"]="*", ["tin can"]="*", ["paper"]="*", ["candle"]="*", ["bleach"]="*", ["charcoal"]="*", ["battery"]="$", ["radio part"]="$", ["circuit board"]="$", ["light bulb"]="$", ["broken radio"]="$", ["hammer"]="(", ["saw"]="(", ["sewing kit"]="(", ["lighter"]="(", ["matches"]="(", ["pot"]="(", ["pan"]="(", ["wrench"]="(", ["scissors"]="(", ["needle"]="(", ["jeans"]="[", ["t-shirt"]="[", ["leather belt"]="[", ["backpack"]="[", ["knife"]=")", ["kitchen knife"]=")", ["hatchet"]=")", ["bat"]=")", ["nail bat"]=")", ["crowbar"]=")", ["frying club"]=")", ["screwdriver"]=")", ["spear"]=")", ["knife spear"]=")", ["pitchfork"]=")"}
 local WEAPONS = {
@@ -211,6 +239,7 @@ local function addZombie(x, y)
 end
 
 local function spawn(minDist)
+	if p.noZombies then return end
 	local near = 0
 	for _, z in iter(zombies) do
 		if math.abs(z.x-p.x) < 30 and math.abs(z.y-p.y) < 30 then near = near + 1 end
@@ -232,7 +261,24 @@ local function place(x, y, item)
 	table.insert(loot[k], item)
 end
 
+local FURN = { -- tile: name, seconds to take apart, what you get
+	C={"counter", 300, {plank=3, nails=1}}, S={"shelves", 240, {plank=3, nails=1}}, D={"dresser", 300, {plank=4, nails=2}},
+	M={"medicine cabinet", 120, {scrap=1, nails=1}}, W={"workbench", 420, {plank=4, pipe=1, nails=2}},
+	F={"fridge", 600, {scrap=4, pipe=2, wire=3}}}
 local FURNITURE = { -- tile: {max items, chance each slot is filled, loot}
+	dining = {"C", 2, .5, {"tin can","paper","salt","candle","soda","water","crackers"}},
+	bar = {"S", 4, .65, {"soda","juice","water","jerky","chocolate","matches","lighter","rag"}},
+	office = {"D", 3, .55, {"paper","paper","battery","circuit board","duct tape","scissors","coffee","painkillers","broken radio"}},
+	armory = {"D", 3, .55, {"knife","bat","crowbar","bandage","battery","rope","leather belt","circuit board"}},
+	firegear = {"S", 4, .65, {"hatchet","crowbar","rope","bandage","splint","towel","pipe","water"}},
+	pews = {"C", 1, .25, {"paper","candle","matches","bedsheet","water"}},
+	desks = {"C", 2, .5, {"paper","paper","scissors","glue","chocolate","apple","backpack"}},
+	clothes = {"D", 4, .75, {"t-shirt","jeans","leather belt","backpack","towel","bedsheet","thread","sewing kit","needle"}},
+	auto = {"W", 3, .65, {"wrench","scrap","pipe","wire","battery","duct tape","rag","bleach","glue"}},
+	crates = {"S", 5, .7, {"plank","wood","nails","rope","scrap","pipe","canned beans","canned soup","dry rice","flour","bedsheet","light bulb"}},
+	farm = {"S", 4, .65, {"potato","onion","apple","oats","rope","pitchfork","saw","hatchet","wood","plank"}},
+	vault = {"M", 3, .4, {"paper","leather scrap","chocolate","lighter"}},
+	mail = {"S", 4, .5, {"paper","paper","backpack","chocolate","battery","sewing kit","trail mix","light bulb"}},
 	kitchen = {"C", 4, .7, {"kitchen knife","pot","pan","tin can","matches","lighter","salt","sugar","tea bag","coffee","candle","scissors"}},
 	pantry = {"S", 5, .75, {"canned beans","canned soup","crackers","dry rice","pasta","flour","oats","peanut butter","jam","salt","water"}},
 	fridge = {"F", 4, .6, {"apple","potato","onion","juice","soda","water","jam"}},
@@ -242,7 +288,7 @@ local FURNITURE = { -- tile: {max items, chance each slot is filled, loot}
 	shop_food = {"S", 5, .8, {"canned beans","canned soup","crackers","chocolate","jerky","soda","water","pasta","dry rice","trail mix","matches","battery"}},
 	meds = {"M", 5, .7, {"bandage","sterile bandage","antibiotics","painkillers","disinfectant","splint","water"}},
 	tools = {"S", 5, .75, {"hammer","saw","wrench","screwdriver","nails","duct tape","wire","rope","pipe","plank","hatchet","crowbar","battery","light bulb","charcoal","pitchfork"}},
-	books = {"S", 3, .55, {"Alley Scrapping","The Heavy End","Keen Edges","Point First","Sheds and Sundries","Patch Them Up","paper","paper","candle"}},
+	books = {"S", 3, .55, {"Alley Scrapping","The Heavy End","Keen Edges","Point First","Sheds and Sundries","Patch Them Up","Close Quarters","Footwork","Wire and Solder","The Patient Stitch","One Pot Meals","Living Off Lots","paper","paper","candle"}},
 	parts = {"W", 4, .7, {"circuit board","wire","battery","broken radio","scrap","duct tape","light bulb"}},
 }
 local BUILDINGS = { -- map letter, furniture found there
@@ -252,42 +298,259 @@ local BUILDINGS = { -- map letter, furniture found there
 	hardware = {"W", {"tools","tools","tools","workbench","tools","tools"}},
 	library = {"L", {"books","books","books","books","books","books","books","books"}},
 	bookstore = {"B", {"books","books","books","books","books","pantry"}},
+	["gs"] = {"gs", {"shop_food","shop_food","fridge","auto","auto"}},
+	["rs"] = {"rs", {"kitchen","kitchen","fridge","pantry","dining","dining","dining"}},
+	["br"] = {"br", {"bar","bar","bar","fridge","dining","dining"}},
+	["cl"] = {"cl", {"meds","meds","meds","bathroom","office","office"}},
+	["ch"] = {"ch", {"pews","pews","pews","pews","office"}},
+	["pd"] = {"pd", {"armory","armory","office","office","office"}},
+	["fd"] = {"fd", {"firegear","firegear","firegear","kitchen","dresser"}},
+	["sc"] = {"sc", {"desks","desks","desks","desks","books","office"}},
+	["of"] = {"of", {"office","office","office","office","office","pantry"}},
+	["cs"] = {"cs", {"clothes","clothes","clothes","clothes","clothes"}},
+	["lq"] = {"lq", {"bar","bar","bar","bar","shop_food"}},
+	["ga"] = {"ga", {"auto","auto","auto","workbench","workbench"}},
+	["wh"] = {"wh", {"crates","crates","crates","crates","crates","crates","crates"}},
+	["bk"] = {"bk", {"office","office","office","vault"}},
+	["po"] = {"po", {"mail","mail","mail","office"}},
+	["mo"] = {"mo", {"dresser","dresser","dresser","bathroom","bathroom","kitchen"}},
+	["cb"] = {"cb", {"dresser","pantry","kitchen","workbench"}},
+	["bn"] = {"bn", {"farm","farm","farm","farm","workbench"}},
 	radio = {"R", {"parts","parts","parts","pantry"}},
 }
 
+local PLANS = { -- original floor plans, 20x20, entrance on the bottom edge
+	house = {
+		"####o######o########",
+		"#DD___#FCCCC_______#",
+		"#_____#____________#",
+		"o_____#______CC____o",
+		"#_____+____________#",
+		"#D____#____________#",
+		"###+########+#######",
+		"#M____#____________#",
+		"o_____#____________o",
+		"#M____+____________#",
+		"#######____________#",
+		"#DD___#____SS______#",
+		"#_____#____________#",
+		"o_____+____________o",
+		"#_____#____#####+###",
+		"#D____#____#WW_____#",
+		"######o##++#_______#",
+		".......:::.#______W#",
+		".......:::.o_______#",
+		".......:::.#########",
+	},
+	store = {
+		"####################",
+		"#SSSSS__#FFFF__SSSS#",
+		"#_______+__________#",
+		"#_______#__________#",
+		"#########__________#",
+		"#S________________S#",
+		"#S__SS__SS__SS__SSS#",
+		"#S__SS__SS__SS__SSS#",
+		"#S__SS__SS__SS___SS#",
+		"o___SS__SS__SS_____o",
+		"#___SS__SS__SS_____#",
+		"o__________________o",
+		"#__________________#",
+		"#CCC___CCC_________#",
+		"#__________________#",
+		"#_________________F#",
+		"##oooo##++##oooo####",
+		"::::::::::::::::::::",
+		"::::::::::::::::::::",
+		"::::::::::::::::::::",
+	},
+	church = {
+		".....##########.....",
+		".....#___CC___#.....",
+		".....o________o.....",
+		".....#________#.....",
+		"..####________####..",
+		"..#D_#________#_S#..",
+		"..#__+________+__#..",
+		"..#D_#________#_S#..",
+		"..####________####..",
+		".....oCCC__CCCo.....",
+		".....#________#.....",
+		".....#CCC__CCC#.....",
+		".....o________o.....",
+		".....#CCC__CCC#.....",
+		".....#________#.....",
+		".....oCCC__CCCo.....",
+		".....#________#.....",
+		".....####++####.....",
+		"....::::::::::::....",
+		"....::::::::::::....",
+	},
+	police = {
+		"####################",
+		"#DDDD#___o___o___o##",
+		"#____+___#___#___###",
+		"#____#___#___#___###",
+		"#____##+###+###+####",
+		"######_____________#",
+		"#DDD_#_____________#",
+		"#____+_____________#",
+		"#____#######+#######",
+		"######D___#____D___#",
+		"#D___#____#________#",
+		"#____+____+__CC____o",
+		"#____#____#________#",
+		"#D___#____#____D___#",
+		"###########________#",
+		"o__SS_+____________o",
+		"#_____#_CC____CC___#",
+		"####oo#o###++###oo##",
+		"::::::::::::::::::::",
+		"::::::::::::::::::::",
+	},
+	warehouse = {
+		"####################",
+		"#SS_SS_SS__SS_SS_SS#",
+		"#SS_SS_SS__SS_SS_SS#",
+		"#SS_SS_SS__SS_SS_SS#",
+		"#SS_SS_SS__SS_SS_SS#",
+		"#__________________#",
+		"#__________________#",
+		"#SS_SS_SS__SS_SS_SS#",
+		"#SS_SS_SS__SS_SS_SS#",
+		"#SS_SS_SS__SS_SS_SS#",
+		"#SS_SS_SS__SS_SS_SS#",
+		"#__________________#",
+		"#__________________#",
+		"####+##############o",
+		"#WWW___#___________#",
+		"#______+___________#",
+		"######o####++++#####",
+		"::::::::::::::::::::",
+		"::::::::::::::::::::",
+		"::::::::::::::::::::",
+	},
+	library = {
+		"####################",
+		"#SSSSSSSSSSSSSSSSSS#",
+		"#__________________#",
+		"o_SSSSSS____SSSSSS_o",
+		"#__________________#",
+		"#_SSSSSS____SSSSSS_#",
+		"o__________________o",
+		"#_SSSSSS____SSSSSS_#",
+		"#__________________#",
+		"o_SSSSSS____SSSSSS_o",
+		"#__________________#",
+		"###+#########+######",
+		"#D___#______#__CC__#",
+		"#____#______o______#",
+		"o__________________o",
+		"#___CC________CC___#",
+		"###oo####++####oo###",
+		"....::::::::::::....",
+		"....::::::::::::....",
+		"....::::::::::::....",
+	},
+	school = {
+		"####################",
+		"#CC_CC_o#_CC_CC_CC_#",
+		"#______#___________#",
+		"#CC_CC_#_CC_CC_CC__o",
+		"#______+___________#",
+		"#CC_CC_#___________#",
+		"########___#########",
+		"#SSSS__#___#_CC_CC_#",
+		"#______+___+_______#",
+		"#SSSS__#___#_CC_CC_#",
+		"########___#_______#",
+		"#DD____#___#_CC_CC_#",
+		"#______+___+_______#",
+		"#DD____#___#########",
+		"########___#FF_CCC_#",
+		"o__________+_______o",
+		"#__________#_______#",
+		"####oo#++######oo###",
+		"::::::::::::::::::::",
+		"::::::::::::::::::::",
+	},
+}
+local PLAN_FOR = {pharmacy="store", hardware="store", bookstore="library", clothing="store", cs="store", lq="store",
+	ch="church", pd="police", wh="warehouse", sc="school", house="house", store="store", library="library", mo="school"}
+
+-- a big shell split into four rooms, for kinds without their own plan
+local function shell()
+	local rows = {}
+	local sx, sy = rng:NextInteger(7,12), rng:NextInteger(7,11)
+	for y = 1, 20 do
+		local line = ""
+		for x = 1, 20 do
+			local c = "_"
+			if y == 20 then c = ":"
+			elseif x == 1 or x == 20 or y == 1 or y == 19 then c = (x+y) % 3 == 0 and "o" or "#"
+			elseif x == sx or y == sy then c = "#" end
+			if y == 19 and (x == 4 or x == 16) then c = "+" end
+			if (x == sx and (y == sy//2+1 or y == sy+4)) or (y == sy and (x == sx//2+1 or x == sx+4)) then c = "+" end
+			line = line .. c
+		end
+		rows[y] = line
+	end
+	return rows
+end
+
 local function building(ox, oy, kind)
 	local def = BUILDINGS[kind]
-	local w, h = rng:NextInteger(11,16), rng:NextInteger(9,13)
-	local bx, by = ox + rng:NextInteger(3, CELL-w-2), oy + rng:NextInteger(3, CELL-h-2)
-	for y = by, by+h-1 do
-		for x = bx, bx+w-1 do
-			local edge = x==bx or y==by or x==bx+w-1 or y==by+h-1
-			local corner = (x==bx or x==bx+w-1) and (y==by or y==by+h-1)
-			map[y][x] = edge and (not corner and (x+y) % 3 == 0 and "o" or "#") or "_"
-		end
+	local plan = PLANS[PLAN_FOR[kind]] or shell()
+	-- turn the entrance towards a neighbouring street
+	local cx, cy, turns = ox//CELL, oy//CELL, 0
+	for _, side in iter({{0,1,0}, {-1,0,1}, {0,-1,2}, {1,0,3}}) do
+		local row = over_map[cy+side[2]]
+		local n = row and row[cx+side[1]]
+		if n and string.match(n, "^r%d") then turns = side[3] break end
 	end
-	local split = bx + rng:NextInteger(5, w-6)
-	for y = by+1, by+h-2 do map[y][split] = "#" end
-	map[by + h//2][split] = "+"
-	map[by][bx+2] = "+"
-	map[by+h-1][bx+w-3] = "+"
-	local spots = {} -- floor against a wall, away from doors
-	for y = by+1, by+h-2 do
-		for x = bx+1, bx+w-2 do
-			local wall = x==bx+1 or x==bx+w-2 or y==by+1 or y==by+h-2
-			local door = map[y-1][x]=="+" or map[y+1][x]=="+" or map[y][x-1]=="+" or map[y][x+1]=="+"
-			if wall and not door and map[y][x] == "_" then table.insert(spots, {x, y}) end
+	local spots = {}
+	for r = 0, 19 do
+		for c = 0, 19 do
+			local x, y = c, r
+			for _ = 1, turns do x, y = 19 - y, x end
+			local mx, my = ox + 3 + x, oy + 3 + y
+			local t = string.sub(plan[r+1], c+1, c+1)
+			local room = plan[r+1]
+			if t ~= "." then map[my][mx] = t end
+			if t == "_" and PLANS[PLAN_FOR[kind]] == nil then -- shells get furniture along walls
+				local wall = c == 1 or c == 18 or r == 1 or r == 17
+				local door = string.sub(room, c, c) == "+" or string.sub(room, c+2, c+2) == "+"
+					or (r > 0 and string.sub(plan[r], c+1, c+1) == "+") or string.sub(plan[r+2], c+1, c+1) == "+"
+				if wall and not door then table.insert(spots, {mx, my}) end
+			elseif FURN[t] then
+				table.insert(spots, {mx, my, t})
+			end
 		end
 	end
 	local used = {}
-	for _, name in iter(def[2]) do
-		if #spots == 0 then break end
-		local spot = table.remove(spots, rng:NextInteger(1,#spots))
-		local fur = FURNITURE[name]
-		map[spot[2]][spot[1]] = fur[1]
+	local function stock(spot, set)
 		table.insert(used, spot)
-		for _ = 1, fur[2] do
-			if rng:NextNumber() < fur[3] then place(spot[1], spot[2], fur[4][rng:NextInteger(1,#fur[4])]) end
+		for _ = 1, set[2] do
+			if rng:NextNumber() < set[3] then place(spot[1], spot[2], set[4][rng:NextInteger(1,#set[4])]) end
+		end
+	end
+	if PLANS[PLAN_FOR[kind]] then
+		for _, spot in iter(spots) do
+			-- use this building's own loot for that kind of furniture, if it has any
+			local choices = {}
+			for _, name in iter(def[2]) do
+				if FURNITURE[name][1] == spot[3] then table.insert(choices, FURNITURE[name]) end
+			end
+			local set = choices[1] and choices[rng:NextInteger(1,#choices)] or FURNITURE[def[2][rng:NextInteger(1,#def[2])]]
+			if rng:NextNumber() < 0.45 then stock(spot, set) end
+		end
+	else
+		for i = 1, #def[2]*2 do
+			if #spots == 0 then break end
+			local spot = table.remove(spots, rng:NextInteger(1,#spots))
+			local set = FURNITURE[def[2][(i-1) % #def[2] + 1]]
+			map[spot[2]][spot[1]] = set[1]
+			stock(spot, set)
 		end
 	end
 	if kind == "radio" then
@@ -302,7 +565,7 @@ local function newGame()
 	map, loot, zombies, inv, log, over = {}, {}, {}, {}, {}, false
 	p = {x=12*CELL+9, y=12*CELL+9, cx=12, cy=12, pain=0, hunger=10, thirst=10, bleed={}, infection=0, known={}, turn=0, moves=0, last=0, seen={}}
 	p.skills = {}
-	for _, skill in iter({"unarmed","bashing","cutting","piercing","fabrication","first aid"}) do p.skills[skill] = {level=0, xp=0} end
+	for _, skill in iter({"melee","unarmed","bashing","cutting","piercing","dodging","first aid","fabrication","electronics","tailoring","cooking","survival"}) do p.skills[skill] = {level=0, xp=0} end
 	p.parts = {head=100, torso=100, ["left arm"]=100, ["right arm"]=100, ["left leg"]=100, ["right leg"]=100}
 	local size = CELL * CELLS
 	over_map = {}
@@ -317,29 +580,30 @@ local function newGame()
 			x = x + dx y = y + dy
 		end
 	end
-	for district = 0, 8 do
-		local ox, oy = (district % 3)*10, (district // 3)*10
-		link(ox+2,oy+2, 1,0, 3) link(ox+2,oy+5, 1,0, 3) link(ox+2,oy+2, 0,1, 3) link(ox+5,oy+2, 0,1, 3)
-		local loop = {{ox+2,oy+2,-1,-1}, {ox+5,oy+2,1,-1}, {ox+2,oy+5,-1,1}, {ox+5,oy+5,1,1}}
-		local spurs = {0, 1, 2, rng:NextInteger(0,2)} -- corner, T, crossroads, any
-		for _, c in iter(loop) do
-			local n = table.remove(spurs, rng:NextInteger(1,#spurs))
-			local first = rng:NextInteger(1,2)
-			for i = 1, n do
-				local sideways = (i + first) % 2 == 0
-				local dx, dy = sideways and c[3] or 0, sideways and 0 or c[4]
-				local from = sideways and c[1] or c[2]
-				link(c[1], c[2], dx, dy, (sideways and c[3] or c[4]) < 0 and from or CELLS-1-from)
-			end
+	-- seven cities out of nine districts; district 4 (the middle) is always one, and you start there
+	local isCity, cities, others = {[4]=true}, {4}, {0,1,2,3,5,6,7,8}
+	for _ = 1, 6 do
+		local d = table.remove(others, rng:NextInteger(1,#others))
+		isCity[d] = true
+		table.insert(cities, d)
+	end
+	for n, d in iter(cities) do
+		local x, y = (d % 3)*10 + 2, (d // 3)*10 + 2
+		link(x,y, 1,0, 3) link(x,y+3, 1,0, 3) link(x,y, 0,1, 3) link(x+3,y, 0,1, 3) -- ring road
+		if n > 1 then -- highway from the previous city
+			local from = cities[n-1]
+			local fx, fy = (from % 3)*10 + 2, (from // 3)*10 + 2
+			if fx ~= x then link(fx, fy, math.sign(x-fx), 0, math.abs(x-fx)) end
+			if fy ~= y then link(x, fy, 0, math.sign(y-fy), math.abs(y-fy)) end
 		end
 	end
 	for cy = 0, CELLS-1 do
 		over_map[cy] = {}
 		for cx = 0, CELLS-1 do
 			local i = cy*CELLS+cx
-			local city = cx%10 >= 1 and cx%10 <= 6 and cy%10 >= 1 and cy%10 <= 6
+			local city = isCity[(cy//10)*3 + cx//10] and cx%10 >= 1 and cx%10 <= 6 and cy%10 >= 1 and cy%10 <= 6
 			local beside = (cx > 0 and road[i-1]) or (cx < CELLS-1 and road[i+1]) or road[i-CELLS] or road[i+CELLS]
-			over_map[cy][cx] = road[i] and "r"..road[i] or (city and beside) and "town" or (rng:NextNumber() < 0.65 and "F" or ".")
+			over_map[cy][cx] = road[i] and "r"..road[i] or city and "town" or (rng:NextNumber() < 0.65 and "F" or ".")
 		end
 	end
 	-- three radio stations, each in a different corner, never on a road
@@ -399,17 +663,21 @@ local function newGame()
 		end
 	end
 
+	local DECK, deck = {"house","house","house","house","house","house","house","house","house","house","house","house","house","house","store","store","store","store","pharmacy","pharmacy","pharmacy","hardware","hardware","hardware","library","library","bookstore","bookstore","gs","gs","gs","rs","rs","rs","rs","br","br","cl","cl","ch","ch","pd","pd","fd","fd","sc","sc","sc","of","of","of","of","of","cs","cs","cs","lq","lq","ga","ga","ga","wh","wh","bk","bk","po","po","mo","mo","mo"}, {}
 	for cy = 0, CELLS-1 do
 		for cx = 0, CELLS-1 do
 			local ox, oy, terrain = cx*CELL, cy*CELL, over_map[cy][cx]
 			if road[cy*CELLS+cx] then
 				paintRoad(ox, oy, road[cy*CELLS+cx])
+			elseif (terrain == "F" or terrain == ".") and rng:NextNumber() < 0.04 then
+				local kind = terrain == "F" and "cb" or "bn" -- lone places out in the country
+				building(ox, oy, kind)
+				over_map[cy][cx] = kind
 			elseif terrain == "town" or terrain == "radio" then
 				local kind = "radio"
 				if terrain == "town" then
-					local r = rng:NextNumber()
-					kind = r < 0.54 and "house" or r < 0.68 and "store" or r < 0.79 and "pharmacy" or r < 0.9 and "hardware"
-						or r < 0.95 and "library" or "bookstore"
+					if #deck == 0 then deck = table.clone(DECK) end
+					kind = table.remove(deck, rng:NextInteger(1,#deck))
 				end
 				building(ox, oy, kind)
 				over_map[cy][cx] = BUILDINGS[kind][1]
@@ -433,8 +701,14 @@ end
 
 local MOVE_COST = {["."]=100, [":"]=100, a=100, y=100, C=200, S=200, F=200, D=200, M=200, W=200, f=400, O=300, ["_"]=100, ["/"]=120, [","]=160} -- 100 moves = 1 second at speed 100
 
-local SKILLS = {"unarmed","bashing","cutting","piercing","fabrication","first aid"}
+local SKILLS = {"melee","unarmed","bashing","cutting","piercing","dodging","first aid","fabrication","electronics","tailoring","cooking","survival"}
 local BOOKS = { -- title: skill it teaches, highest level it can take you to
+	["Close Quarters"]={skill="melee", max=5},
+	["Footwork"]={skill="dodging", max=5},
+	["Wire and Solder"]={skill="electronics", max=5},
+	["The Patient Stitch"]={skill="tailoring", max=5},
+	["One Pot Meals"]={skill="cooking", max=5},
+	["Living Off Lots"]={skill="survival", max=5},
 	["Alley Scrapping"]={skill="unarmed", max=4},
 	["The Heavy End"]={skill="bashing", max=5},
 	["Keen Edges"]={skill="cutting", max=5},
@@ -460,6 +734,10 @@ local function practice(skill, xp, cap)
 	end
 end
 for title in iter(BOOKS) do WEIGHT[title] = 0.5 end
+
+local function label(item)
+	return BOOKS[item] and item.." ("..BOOKS[item].skill..")" or item
+end
 
 local function load_()
 	local total = 0
@@ -533,6 +811,8 @@ local function zombieStep(z) -- performs one action and returns its move cost
 	end
 	if dist == 1 then
 		if rng:NextNumber() < 0.65 then
+			practice("dodging", 4)
+			if rng:NextNumber() < 0.04 * level("dodging") then msg("You dodge the zombie.") return 100 end
 			local part = randomPart()
 			hurt(part, rng:NextInteger(3,8) * (part == "head" and 1.5 or 1))
 			p.hurt = true
@@ -623,8 +903,9 @@ local function attack(z, i)
 	local w = WEAPONS[p.wield]
 	local dmg = rng:NextInteger(2,5) + (w and w.damage or 0)
 	local skill = WEAPON_SKILL[p.wield] or "unarmed"
-	dmg = dmg + math.floor(level(skill) * 0.8)
+	dmg = dmg + math.floor(level(skill) * 0.8 + level("melee") * 0.4)
 	practice(skill, 8)
+	practice("melee", 4)
 	z.hp = z.hp - dmg
 	z.alert, z.tx, z.ty = 30, p.x, p.y
 	dmg = math.max(1, math.floor(dmg / limbFactor("arm")))
@@ -684,6 +965,8 @@ local BASH = { -- tile: min strength, max strength, becomes, noise radius
 	["o"]={3, 6, "f", 16}, ["f"]={1, 1, "O", 12}, ["+"]={8, 80, "_", 14}}
 
 
+for tileName in iter(FURN) do BASH[tileName] = {6, 24, "_", 12} end
+
 local function smashTile(x, y)
 	local b = BASH[map[y][x]]
 	if not b then return end
@@ -697,8 +980,14 @@ local function smashTile(x, y)
 		if math.max(math.abs(z.x-x), math.abs(z.y-y)) <= b[4] then z.alert, z.tx, z.ty = 30, x, y end
 	end
 	if broke then
+		local furniture = FURN[map[y][x]]
+		if furniture then -- smashing salvages far less than taking apart
+			for item, n in iter(furniture[3]) do
+				for _ = 1, n//2 do place(x, y, item) end
+			end
+		end
 		map[y][x] = b[3]
-		msg(b[3] == "_" and "You smash the door down." or "You smash the glass.")
+		msg(furniture and "The "..furniture[1].." breaks apart." or b[3] == "_" and "You smash the door down." or "You smash the glass.")
 	else
 		msg("Whack!")
 		if hopeless then msg("You can't damage it with this.") return nil end
@@ -794,7 +1083,7 @@ local function itemMenu(title, filter, action)
 	local options = {}
 	for _, item in iter(ITEMS) do
 		if has(item) and filter(item) then
-			local label = string.format("%s x%d (%.1f kg)%s", item, inv[item], WEIGHT[item]*inv[item], p.wield == item and " [wielded]" or "")
+			local label = string.format("%s x%d (%.1f kg)%s", label(item), inv[item], WEIGHT[item]*inv[item], p.wield == item and " [wielded]" or "")
 			table.insert(options, {label, function() p.menu = nil action(item) end})
 		end
 	end
@@ -860,7 +1149,7 @@ local RECIPES = {
 	{"thread", 5, "Materials", 0, 120, {}, {{1, "rag"}}},
 	{"stick", 4, "Materials", 0, 120, {"saw"}, {{1, "plank"}}},
 	{"plank", 3, "Materials", 0, 600, {"saw"}, {{1, "wood"}}},
-	{"wire", 2, "Materials", 1, 300, {"cut"}, {{1, "circuit board"}}},
+	{"wire", 2, "Materials", 0, 300, {"cut"}, {{1, "circuit board"}}},
 	{"leather scrap", 3, "Materials", 0, 120, {"cut"}, {{1, "leather belt"}}},
 	{"charcoal", 3, "Materials", 1, 900, {"fire"}, {{1, "wood"}}},
 	{"bandage", 1, "Medical", 0, 60, {}, {{2, "rag"}}},
@@ -887,7 +1176,7 @@ local RECIPES = {
 	{"backpack", 1, "Gear", 2, 2400, {"sew"}, {{2, "jeans"}, {10, "thread"}, {1, "leather belt", "rope"}}},
 	{"candle", 2, "Gear", 1, 900, {"fire", "cook"}, {{1, "candle"}, {1, "thread"}}},
 	{"battery", 1, "Gear", 3, 1200, {"cut"}, {{2, "circuit board"}, {2, "wire"}, {1, "scrap"}}},
-	{"circuit board", 1, "Gear", 1, 600, {"cut"}, {{1, "broken radio"}}},
+	{"circuit board", 1, "Gear", 0, 600, {"cut"}, {{1, "broken radio"}}},
 	{"radio part", 1, "Gear", 4, 3600, {"hammer", "cut"}, {{2, "broken radio"}, {2, "circuit board"}, {3, "wire"}}},
 	{"beacon", 0, "Gear", 0, 900, {}, {{3, "radio part"}, {2, "battery"}, {2, "scrap"}}},
 }
@@ -898,8 +1187,17 @@ local function pickPart(part) -- first alternative you carry enough of
 	end
 	return nil
 end
+local RECIPE_SKILL = {thread="tailoring", rag="tailoring", ["leather scrap"]="tailoring", backpack="tailoring",
+	bandage="first aid", ["sterile bandage"]="first aid", disinfectant="first aid", splint="first aid",
+	wire="electronics", ["circuit board"]="electronics", battery="electronics", ["radio part"]="electronics", beacon="electronics",
+	charcoal="survival", candle="survival", rope="survival", spear="survival"}
+local function skillFor(r)
+	return r[3] == "Food" and "cooking" or RECIPE_SKILL[r[1]] or "fabrication"
+end
+
 local function missing(r)
-	if level("fabrication") < r[4] then return "fabrication "..r[4] end
+	local skill = skillFor(r)
+	if level(skill) < r[4] then return skill.." "..r[4] end
 	for _, job in iter(r[6]) do
 		local ok = false
 		for _, tool in iter(QUALITY[job]) do ok = ok or has(tool) end
@@ -915,13 +1213,13 @@ local function make_(r)
 	p.menu = nil
 	local need = missing(r)
 	if need then msg(r[1].." needs "..need..".") return end
-	start(math.floor(r[5] * 100 * (1 - 0.05*level("fabrication"))), function()
+	start(math.floor(r[5] * 100 * (1 - 0.05*level(skillFor(r)))), function()
 		if missing(r) then return end
 		for _, part in iter(r[7]) do
 			local item = pickPart(part)
 			for _ = 1, part[1] do remove(item) end
 		end
-		practice("fabrication", 10 + math.floor(r[5]/30))
+		practice(skillFor(r), 10 + math.floor(r[5]/30))
 		if r[1] == "beacon" then
 			over = true msg("A helicopter answers. YOU SURVIVED! Press Q (shift+q).")
 			return
@@ -940,7 +1238,7 @@ local function craftMenu()
 				if r[3] == cat then
 					local parts = {}
 					for _, part in iter(r[7]) do table.insert(parts, part[1].." "..table.concat(part, "/", 2)) end
-					table.insert(options, {(missing(r) and "- " or "+ ")..r[1]..": "..table.concat(parts, ", "), function() make_(r) end})
+					table.insert(options, {(missing(r) and "- " or "+ ")..r[1].." ["..skillFor(r).." "..r[4].."]: "..table.concat(parts, ", "), function() make_(r) end})
 				end
 			end
 			openMenu(cat.."  (+ means you can make it)", options)
@@ -966,7 +1264,7 @@ local function pickUp()
 			local pile = loot[key(x, y)]
 			if tile(x, y) ~= "L" and pile then
 				for _, item in iter(pile) do
-					table.insert(options, {item, function()
+					table.insert(options, {label(item), function()
 						local i = table.find(pile, item)
 						if i and spend(100) then
 							table.remove(pile, i) add(item) msg("Picked up: "..item)
@@ -1024,6 +1322,7 @@ end
 local root = make("Frame", gui, 0, 0, 1, 1)
 local grid = make("Frame", root, 0, 0, 0.68, 0.8)
 local cells = {}
+local hovered, refreshLook
 local function layout()
 	VW, VH = ZOOMS[zoom][1], ZOOMS[zoom][2]
 	for i = 1, math.max(#cells, VW*VH) do
@@ -1075,6 +1374,25 @@ for m = 1, 15 do
 end
 
 local MW, MH = 21, 15
+ICONS["gs"] = {rgb(100,100,255),"................","................","...XXXXXX..X....","...XXXXXX...X...","...X....X....X..","...X....XXX..X..","...XXXXXX.X..X..","...X.XX.X.X..X..","...X.XX.X.X..X..","...XXXXXX.X..X..","...XXXXXX..XX...","...XXXXXX.......","..XXXXXXXX......","..XXXXXXXX......","................","................"}
+ICONS["rs"] = {rgb(255,150,40), table.unpack(SHOP)}
+ICONS["br"] = {rgb(190,90,200), table.unpack(SHOP)}
+ICONS["cl"] = {rgb(240,240,240), table.unpack(SHOP)}
+ICONS["ch"] = {rgb(255,255,255),"................",".......XX.......",".......XX.......","......XXXX......",".....XXXXXX.....","......X..X......","......X..X......",".....XXXXXX.....","....XXX..XXX....","...XXX.XX.XXX...","..XXXXXXXXXXXX..","...X..X..X..X...","...X..X..X..X...","...X..X..X..X...","...XXXX..XXXX...","................"}
+ICONS["pd"] = {rgb(100,100,255),"................","......XXXX......",".....XXXXXX.....","....XXXXXXXX....",".....XX..XX.....",".....XX..XX.....",".XXXXXXXXXXXXXX.",".XXXXXXXXXXXXXX.","..XXXX....XXXX..","..XXXXXXXXXXXX..","..X...XXXX...X..","..X...X..X...X..","..XXXXX..XXXXX..","..XXXXX..XXXXX..","................","................"}
+ICONS["fd"] = {rgb(255,0,0),"................","...........XXXX.","...........XXXX.","...........XXXX.",".XXXXXXXXXXX..X.","...........X..X.",".XXXXXXXXXXXXXX.",".XXXXXXXXXXXXXX.",".X.........XXXX.",".X.XXX.XXX.XXXX.",".X.........XXXX.",".X.XXX.XXX.X..X.",".X.........X..X.",".X.XXX.XXX.X..X.","................","................"}
+ICONS["sc"] = {rgb(255,255,0),"................","......XXXX......",".....XXXXXX.....","....XXXXXXXX....",".....XX..XX.....",".....XX..XX.....",".XXXXXXXXXXXXXX.",".XXXXXXXXXXXXXX.","..XXXX....XXXX..","..XXXXXXXXXXXX..","..X...XXXX...X..","..X...X..X...X..","..XXXXX..XXXXX..","..XXXXX..XXXXX..","................","................"}
+ICONS["of"] = {rgb(150,150,150),"................","................",".....XXXXXXXX...",".....XXXXXXXX...",".XXXXXXXXXXXXXX.",".XXXXX.......XX.",".XXXXX.......XX.",".XXXXXXXXXXXXXX.",".XXXXX.......XX.",".XXXXX.......XX.",".XXXXXXXXXXXXXX.",".XXXXX..X.X..XX.",".XXXXX..X.X..XX.","................","................","................"}
+ICONS["cs"] = {rgb(120,160,255), table.unpack(SHOP)}
+ICONS["lq"] = {rgb(190,60,60), table.unpack(SHOP)}
+ICONS["ga"] = {rgb(150,150,150),"................",".....XXXXXX.....",".....XXXXXX.....","..XXX......XXX..","..XXXXXXXXXXXX..",".XXXXXXXXXXXXXX.",".XXXXXXXXXXXXXX.","................","..XX.XXXXXX.XX..","..XX........XX..","..XX.XXXXXX.XX..","..XX........XX..","..XX.XXXXXX.XX..","................","................","................"}
+ICONS["wh"] = {rgb(99,99,99),"................",".......XX.......",".....XX..XX.....","...XX..XX..XX...",".XX..XXXXXX..XX.","...XXXXXXXXXX...",".XXXXXXXXXXXXXX.",".X.........XXXX.",".X.XXX.XXX.XXXX.",".X.........XXXX.",".X.XXX.XXX.X..X.",".X.........X..X.",".X.XXX.XXX.X..X.","................","................","................"}
+ICONS["bk"] = {rgb(97,56,28),".......XX.......",".....XX..XX.....","...XX..XX..XX...",".XX..XXXXXX..XX.","...XXXXXXXXXX...","................",".XXXXXXXXXXXXXX.","................","..XX.XX..XX.XX..","..XX.XX..XX.XX..","..XX.XX..XX.XX..","..XX.XX..XX.XX..","..XX.XX..XX.XX..",".XXXXXXXXXXXXXX.","................","................"}
+ICONS["po"] = {rgb(97,56,28),"................","......XXXX......",".....XXXXXX.....","....XXXXXXXX....",".....XX..XX.....",".....XX..XX.....",".XXXXXXXXXXXXXX.",".XXXXXXXXXXXXXX.","..XXXX....XXXX..","..XXXXXXXXXXXX..","..X...XXXX...X..","..X...X..X...X..","..XXXXX..XXXXX..","..XXXXX..XXXXX..","................","................"}
+ICONS["mo"] = {rgb(97,56,28),"................","................","..XXXXXXXXXXXX..","...XXXXXXXXXX...","...X..X..X..X...","...X..X..X..X...","...X..X..X..X...","..XXXXXXXXXXXX..","...X..X..X..X...","...X..XXXX..X...","...X..X..X..X...","...XXXX..XXXX...","...XXXX..XXXX...","................","................","................"}
+ICONS["cb"] = {rgb(97,56,28),"................","................",".............XX.","...XXXXXXXXXX.X.","...XXXXXXXXXXXX.","..XXXXX..XXXXXX.","..XXXX.XX.XXXXX.","......XXXX....X.","...XXXXXXXXXX.X.","...XXXXXXXXXX.X.","...X..X..X..X.X.",".X.X..X..X..X.X.",".X.XXXX..XXXX.X.","................","................","................"}
+ICONS["bn"] = {rgb(97,56,28),"................",".......XXX......","......X...X.....",".....X.XXX.X....","....X.XXXXX.X...","...X.XX...XX.X..","...X.XX...XX.X..","..X.XXX...XXX.X.","...XXXXXXXXXXX..","..XXX.......XXX.","..XXX.XX.XX.XXX.","..XXX.XX.XX.XXX.","..XXX.XX.XX.XXX.","..XXX.XX.XX.XXX.","................","................"}
+
 local mapBox = make("Frame", root, 0, 0, 1, 1, {Visible=false, ZIndex=4, BackgroundColor3=rgb(0,0,0), Active=true})
 local board = make("Frame", mapBox, 0.005, 0.01, 0.73, 0.98, {ZIndex=4, BackgroundTransparency=1})
 local info = make("TextLabel", mapBox, 0.75, 0.02, 0.24, 0.5, {ZIndex=4, TextXAlignment=Enum.TextXAlignment.Left, TextYAlignment=Enum.TextYAlignment.Top})
@@ -1102,7 +1420,7 @@ end
 drawIcon({frame = marker}, "@")
 local youMark = make("TextLabel", board, 0, 0, 1/MW, 1/MH, {ZIndex=7, BackgroundTransparency=1, Text="@"})
 
-local NAMES = {H="house", S="grocery store", P="pharmacy", W="hardware store", R="radio station", F="forest", ["."]="field", ["?"]="unexplored", L="library", B="bookstore"}
+local NAMES = {H="house", S="grocery store", P="pharmacy", W="hardware store", R="radio station", F="forest", ["."]="field", gs="gas station", rs="restaurant", br="bar", cl="clinic", ch="church", pd="police station", fd="fire station", sc="school", of="office", cs="clothing store", lq="liquor store", ga="garage", wh="warehouse", bk="bank", po="post office", mo="motel", cb="cabin", bn="barn", ["?"]="unexplored", L="library", B="bookstore"}
 local function overview()
 	local pcx, pcy = (p.x-1)//CELL, (p.y-1)//CELL
 	for cy = math.max(0,pcy-2), math.min(CELLS-1,pcy+2) do
@@ -1133,6 +1451,82 @@ local ITEM_COLOR = {["%"]=rgb(255,150,90), ["!"]=rgb(90,200,255), ["&"]=rgb(255,
 	["*"]=rgb(215,170,110), ["$"]=rgb(255,230,60), ["("]=rgb(120,230,210), ["["]=rgb(160,180,255), B=rgb(190,150,255)}
 for title in iter(BOOKS) do ITEM_GLYPH[title] = "B" end
 
+local CLOSED = {C=true, D=true, M=true, F=true} -- contents hidden unless you stand next to them
+local INFO = { -- name, description
+	["."]={"grass", "Patchy, overgrown lawn."}, [","]={"tall brush", "Waist-high weeds that drag at your legs."},
+	["T"]={"tree", "A sturdy tree. Walk into it to chop it."}, ["~"]={"water", "Murky standing water. Walk into it to fill a bottle."},
+	[":"]={"sidewalk", "Cracked concrete."}, ["a"]={"road", "Weathered asphalt."}, ["y"]={"road", "Asphalt with a painted centre line."},
+	["_"]={"floor", "Scuffed floorboards."}, ["#"]={"wall", "A solid wall."}, ["o"]={"window", "Glass you can see through. Smash it with s."},
+	["f"]={"broken window", "A frame still edged with glass. Climbing through may cut you."}, ["O"]={"empty window frame", "Cleared of glass."},
+	["+"]={"closed door", "A wooden door. Walk into it to open it."}, ["/"]={"open door", "Close it with c."},
+	C={"counter", "A kitchen counter with cupboards underneath."}, S={"shelves", "Open shelving."}, D={"dresser", "A chest of drawers."},
+	M={"medicine cabinet", "A small cabinet with a mirrored door."}, W={"workbench", "A heavy, scarred bench."}, F={"fridge", "No power. It smells."},
+}
+
+local look = make("TextLabel", grid, 0, 0.02, 0.36, 0.5, {Visible=false, ZIndex=3, BackgroundColor3=rgb(10,10,14),
+	BackgroundTransparency=0.1, TextXAlignment=Enum.TextXAlignment.Left, TextYAlignment=Enum.TextYAlignment.Top, TextWrapped=true})
+local cap = Instance.new("UITextSizeConstraint")
+cap.MaxTextSize, cap.Parent = 18, look
+
+local function describe(x, y)
+	if x < 1 or y < 1 or x > SIZE or y > SIZE then return "Nothing." end
+	local radius = night() and 6 or 60
+	local visible = (x-p.x)^2 + (y-p.y)^2 <= radius^2 and canSee(p.x, p.y, x, y)
+	if not visible and not p.known[key(x,y)] then return "Unexplored." end
+	local t = map[y][x]
+	local info = INFO[t] or {"something", ""}
+	local lines = {string.upper(info[1])..(visible and "" or " (remembered)"), info[2]}
+	if t == "+" then table.insert(lines, "Move cost: 100 to open")
+	elseif MOVE_COST[t] then table.insert(lines, "Move cost: "..MOVE_COST[t].." (x1.41 diagonally)")
+	else table.insert(lines, "Impassable") end
+	if OPAQUE[t] then table.insert(lines, "Blocks sight") end
+	if BASH[t] then table.insert(lines, "Smashable") end
+	if not visible then return table.concat(lines, "\n") end
+	local z = zombieAt(x, y)
+	if z then
+		table.insert(lines, "\nZOMBIE\nA shambling corpse, drawn by sight and noise.")
+		table.insert(lines, "Health: "..(z.hp > 9 and "sturdy" or z.hp > 4 and "wounded" or "barely standing"))
+		table.insert(lines, "Speed: "..z.speed..(z.alert > 0 and ", alert" or ", unaware"))
+	end
+	if x == p.x and y == p.y then table.insert(lines, "\nYou are here.") end
+	local pile = loot[key(x,y)]
+	if CLOSED[t] and math.max(math.abs(x-p.x), math.abs(y-p.y)) > 1 then
+		table.insert(lines, "\nStand next to it to see inside.")
+	elseif pile and #pile > 0 then
+		local count, order = {}, {}
+		for _, item in iter(pile) do
+			if not count[item] then count[item] = 0 table.insert(order, item) end
+			count[item] = count[item] + 1
+		end
+		table.insert(lines, "\nItems:")
+		for _, item in iter(order) do table.insert(lines, "  "..label(item)..(count[item] > 1 and " x"..count[item] or "")) end
+	end
+	return table.concat(lines, "\n")
+end
+
+local ring = make("Frame", grid, 0, 0, 0, 0, {Visible=false, ZIndex=2, BackgroundTransparency=1})
+local ringLine = Instance.new("UIStroke")
+ringLine.Color, ringLine.Thickness, ringLine.Parent = rgb(255,230,60), 2, ring
+
+function refreshLook()
+	local col, row
+	if p.look then
+		col, row = p.look.x - p.x + (VW+1)//2, p.look.y - p.y + (VH+1)//2
+	elseif hovered then
+		col, row = (hovered-1)%VW + 1, (hovered-1)//VW + 1
+	end
+	look.Visible = col ~= nil and not p.menu
+	ring.Visible = look.Visible
+	if not col then return end
+	ring.Position, ring.Size = UDim2.fromScale((col-1)/VW, (row-1)/VH), UDim2.fromScale(1/VW, 1/VH)
+	look.Position = UDim2.fromScale(col > VW/2 and 0.01 or 0.63, 0.1)
+	look.Text = describe(p.x + col - (VW+1)//2, p.y + row - (VH+1)//2)
+end
+
+local function toggleLook()
+	p.look = not p.look and {x=p.x, y=p.y} or nil
+end
+
 local function render()
 	local radius = night() and 6 or 60
 	local zed = {} -- zombie positions, so each tile is a single lookup
@@ -1159,7 +1553,8 @@ local function render()
 					if v == 0 then c.Text = "'" end
 				end
 				local pile = loot[key(x,y)]
-				if map[y][x] ~= "L" and pile and #pile > 0 then c.Text = ITEM_GLYPH[pile[1]] c.TextColor3 = ITEM_COLOR[c.Text] end
+				if map[y][x] ~= "L" and pile and #pile > 0
+					and not (CLOSED[map[y][x]] and math.max(math.abs(x-p.x), math.abs(y-p.y)) > 1) then c.Text = ITEM_GLYPH[pile[1]] c.TextColor3 = ITEM_COLOR[c.Text] end
 				if x == p.x and y == p.y then c.Text, c.TextColor3 = "@", Color3.new(1,1,1)
 				elseif zed[key(x,y)] then c.Text, c.TextColor3 = "Z", Color3.fromRGB(255,80,70) end
 			end
@@ -1171,6 +1566,11 @@ local function render()
 		speed(), p.last, night() and "Night" or "Day", clock()//1, (p.turn//60)%60, p.turn%60, next(p.bleed) and "  BLEEDING" or "",
 		p.wield or "fists", load_(), CAPACITY + (has("backpack") and 10 or 0))
 	logBox.Text = table.concat(log, "\n")
+	if p.look then
+		local col, row = p.look.x - p.x + (VW+1)//2, p.look.y - p.y + (VH+1)//2
+		if col >= 1 and row >= 1 and col <= VW and row <= VH then cells[(row-1)*VW + col].BackgroundColor3 = rgb(170,140,20) end
+	end
+	refreshLook()
 	overview()
 	mapBox.Visible = p.showMap == true
 	panel.Visible = p.menu ~= nil and not over
@@ -1195,6 +1595,46 @@ for i = 1, 20 do
 	rows[i].Activated:Connect(function() choose(i) end)
 end
 make("TextButton", panel, 0.3, 0.92, 0.4, 0.07, {Text="Cancel", ZIndex=6}).Activated:Connect(cancel)
+
+local spawnBox = make("TextBox", root, 0.1, 0.34, 0.5, 0.08, {Visible=false, ZIndex=10, ClearTextOnFocus=true,
+	PlaceholderText="item name, then optional count. Enter to spawn", BackgroundColor3=rgb(40,30,60)})
+spawnBox.FocusLost:Connect(function(entered)
+	spawnBox.Visible = false
+	if not entered then return end
+	local name, count = string.match(string.lower(spawnBox.Text), "^%s*(.-)%s*(%d*)%s*$")
+	local found = nil
+	for _, item in iter(ITEMS) do
+		local low = string.lower(item)
+		if low == name then found = item break end
+		if not found and name ~= "" and string.find(low, name, 1, true) then found = item end
+	end
+	if found then
+		local n = math.clamp(tonumber(count) or 1, 1, 100)
+		add(found, n)
+		msg("[debug] Spawned "..n.." "..found)
+	else
+		msg("[debug] No item matches '"..name.."'")
+	end
+	render()
+end)
+
+local function debugMenu()
+	openMenu("DEBUG", {
+		{"Remove all zombies from this run", function()
+			table.clear(zombies)
+			p.noZombies, p.menu = true, nil
+			msg("[debug] Zombies removed.")
+		end},
+		{"Spawn item by name", function()
+			p.menu = nil
+			spawnBox.Visible = true
+			task.defer(function() spawnBox:CaptureFocus() end)
+		end},
+	})
+end
+
+local DIGITS = {[Enum.KeyCode.One]="1", [Enum.KeyCode.Two]="2", [Enum.KeyCode.Four]="4", [Enum.KeyCode.Eight]="8"}
+local typed = ""
 
 local function act(fn)
 	if over or p.menu then return end
@@ -1227,14 +1667,15 @@ for i, d in iter(PAD) do
 	end)
 end
 local COMMANDS = {{"inventory i", inventory}, {"pick up g", pickUp}, {"wield w", wieldMenu}, {"drop d", function() itemMenu("Drop what?", any, drop) end},
-{"consume E", function() itemMenu("Consume what?", isFood, consume) end}, {"apply a", apply}, {"craft &", craftMenu},
-{"close c", closeDoors}, {"reach f", reach}, {"wait long |", waitLong}, {"map m", toggleMap}}
+	{"consume E", function() itemMenu("Consume what?", isFood, consume) end}, {"apply a", apply}, {"craft &", craftMenu},
+	{"close c", closeDoors}, {"reach f", reach}, {"wait long |", waitLong}, {"map m", toggleMap}}
 for i, c in iter(COMMANDS) do
 	button(c[1], 0.69 + ((i-1)%2)*0.153, 0.65 + ((i-1)//2)*0.058, 0.147, 0.054, function() act(c[2]) end)
 end
 button("restart Q", 0.843, 0.94, 0.147, 0.054, restart)
 button("smash s", 0.095, 0.01, 0.1, 0.06, function() act(aim) end)
 button("skills @", 0.205, 0.01, 0.1, 0.06, function() act(skillMenu) end)
+button("look x", 0.31, 0.01, 0.1, 0.06, function() toggleLook() render() end)
 button("+", 0.005, 0.01, 0.04, 0.06, function() zoomBy(-1) end)
 button("-", 0.05, 0.01, 0.04, 0.06, function() zoomBy(1) end)
 for i, d in iter(PAD) do
@@ -1251,6 +1692,10 @@ local MOVES = {[K.H]={-1,0}, [K.J]={0,1}, [K.K]={0,-1}, [K.L]={1,0}, [K.Y]={-1,-
 
 local function onKey(code)
 	local shift = UIS:IsKeyDown(K.LeftShift) or UIS:IsKeyDown(K.RightShift)
+	if DIGITS[code] and not shift then
+		typed = string.sub(typed..DIGITS[code], -6)
+		if typed == "121418" then typed = "" act(debugMenu) end
+	end
 	if code == K.Q and shift then restart() return end
 	if p.menu then
 		if code == K.Space then cancel()
@@ -1266,6 +1711,16 @@ local function onKey(code)
 		return
 	end
 	if p.aim and not d then p.aim = nil msg("Never mind.") end
+	if p.look then
+		if d then
+			local n = shift and 5 or 1
+			p.look.x = math.clamp(p.look.x + d[1]*n, p.x - VW//2, p.x + VW//2)
+			p.look.y = math.clamp(p.look.y + d[2]*n, p.y - VH//2, p.y + VH//2)
+			render()
+		elseif code == K.X or code == K.Space then p.look = nil render() end
+		return
+	end
+	if code == K.X then toggleLook() render() return end
 	if code == K.Z then zoomBy(shift and -1 or 1) return end
 	local fn
 	if d then fn = function() move(d[1], d[2]) end
@@ -1283,9 +1738,10 @@ local function onKey(code)
 	if fn then act(fn) end
 end
 
-local codes = {K.O,K.P,K.Q,K.T,K.Two,K.S,K.Z,K.Zero,K.A,K.B,K.C,K.D,K.E,K.F,K.G,K.H,K.I,K.J,K.K,K.L,K.M,K.N,K.R,K.U,K.W,K.Y,K.Space,K.Period,K.BackSlash,K.Seven,
+local codes = {K.One,K.Four,K.Eight,K.X,K.O,K.P,K.Q,K.T,K.Two,K.S,K.Z,K.Zero,K.A,K.B,K.C,K.D,K.E,K.F,K.G,K.H,K.I,K.J,K.K,K.L,K.M,K.N,K.R,K.U,K.W,K.Y,K.Space,K.Period,K.BackSlash,K.Seven,
 	K.Up,K.Down,K.Left,K.Right,K.KeypadOne,K.KeypadTwo,K.KeypadThree,K.KeypadFour,K.KeypadFive,K.KeypadSix,K.KeypadSeven,K.KeypadEight,K.KeypadNine}
 CAS:BindActionAtPriority("RotfieldKeys", function(_, state, input)
+	if UIS:GetFocusedTextBox() then return Enum.ContextActionResult.Pass end
 	if state == Enum.UserInputState.Begin and input.KeyCode ~= K.I then onKey(input.KeyCode) end
 	return Enum.ContextActionResult.Sink
 end, false, 3000, table.unpack(codes))
@@ -1295,28 +1751,52 @@ UIS.InputBegan:Connect(function(input)
 	if input.KeyCode == K.I and not UIS:GetFocusedTextBox() then onKey(K.I) end
 end)
 
+-- the real mouse cursor: work out which tile it is over from its screen position
+UIS.InputChanged:Connect(function(input)
+	if input.UserInputType ~= Enum.UserInputType.MouseMovement then return end
+	local rx = (input.Position.X - grid.AbsolutePosition.X) / grid.AbsoluteSize.X
+	local ry = (input.Position.Y - grid.AbsolutePosition.Y) / grid.AbsoluteSize.Y
+	local found = nil
+	if rx >= 0 and rx < 1 and ry >= 0 and ry < 1 and not p.showMap then
+		found = math.floor(ry*VH)*VW + math.floor(rx*VW) + 1
+	end
+	if found ~= hovered then
+		hovered = found
+		refreshLook()
+	end
+end)
+
 newGame()
-render()</script>
+render()
+</script>
 <script>
 const root=document.getElementById('app'), texts=new Set(), audio={};
 window.H={root,
- make(c){const e=document.createElement('div');e.className=c;if(c.startsWith('Text')){e.classList.add('t');texts.add(e)}return e},
+ make(c){if(c=='TextBox'){const i=document.createElement('input');i.className=c;return i}const e=document.createElement('div');e.className=c;if(c.startsWith('Text')){e.classList.add('t');texts.add(e)}return e},
  set(e,k,a,b){const s=e.style;
   if(k=='Position'){s.left=a*100+'%';s.top=b*100+'%'}
   else if(k=='Size'){s.width=a*100+'%';s.height=b*100+'%'}
   else if(k=='TextColor3')s.color=a
   else if(k=='BackgroundColor3')s.background=a
   else if(k=='BackgroundTransparency'){if(a==1)s.background='transparent'}
-  else if(k=='Text')e.textContent=a
+  else if(k=='Text'){if(e.tagName=='INPUT')e.value=a;else e.textContent=a}
+  else if(k=='PlaceholderText')e.placeholder=a
+  else if(k=='TextWrapped')e.style.whiteSpace=a?'pre-wrap':'pre'
   else if(k=='Visible')s.display=a?'':'none'
   else if(k=='ZIndex')s.zIndex=a
   else if(k=='TextXAlignment')s.justifyContent=a=='Left'?'flex-start':'center'
   else if(k=='TextYAlignment')s.alignItems=a=='Top'?'flex-start':'center'
   else if(k=='Parent')a.appendChild(e)},
+ defer(f){setTimeout(()=>f(),0)},
+ stroke(e,c,n){e.style.boxShadow='inset 0 0 0 '+n+'px '+c},
+ cap(e,n){e.dataset.max=n},
+ focusLost(e,f){e.addEventListener('keydown',v=>{if(v.key=='Enter'){e.dataset.entered=1;e.blur()}else if(v.key=='Escape')e.blur()});e.addEventListener('blur',()=>{const ok=!!e.dataset.entered;delete e.dataset.entered;f(ok)});e.addEventListener('focus',()=>e.value='')},
  click(e,f){e.addEventListener('click',()=>f())},
- fit(){requestAnimationFrame(()=>{const out=[];for(const e of texts){const w=e.clientWidth,h=e.clientHeight,t=e.textContent;if(!w||!t)continue;
+ fit(){if(this.due)return;this.due=1;requestAnimationFrame(()=>{this.due=0;const out=[],wrap=[];for(const e of texts){const w=e.clientWidth,h=e.clientHeight,t=e.textContent;if(!w||!t)continue;
+  if(e.dataset.max){wrap.push(e);continue}
   const l=t.split('\n'),n=Math.max(...l.map(x=>x.length));out.push([e,Math.floor(Math.min(100,h/(l.length*1.18),w/(n*.61)))+'px'])}
-  for(const [e,f] of out)if(e.style.fontSize!=f)e.style.fontSize=f})},
+  for(const [e,f] of out)if(e.style.fontSize!=f)e.style.fontSize=f
+  for(const e of wrap){let f=+e.dataset.max;e.style.fontSize=f+'px';while(f>7&&e.scrollHeight>e.clientHeight)e.style.fontSize=--f+'px'}})},
  play(id,v){const u=id.replace('rbxasset://sounds/rotfield/','sounds/');
   ac||=new (window.AudioContext||window.webkitAudioContext)();ac.resume();
   audio[u]||=fetch(u).then(r=>{if(!r.ok)throw new Error('HTTP '+r.status);return r.arrayBuffer()}).then(b=>ac.decodeAudioData(b));
@@ -1325,10 +1805,11 @@ window.H={root,
 };
 let ac;
 function soundError(m){let d=document.getElementById('snderr');if(!d){d=document.createElement('p');d.id='snderr';d.style.cssText='position:fixed;left:0;bottom:0;margin:0;background:#600;color:#fff;font:12px monospace;z-index:99;pointer-events:none';document.body.appendChild(d)}d.textContent='Sound failed: '+m}
-const KEYS={Space:'Space',Period:'Period',Backslash:'BackSlash',Digit0:'Zero',Digit2:'Two',Digit7:'Seven',ArrowUp:'Up',ArrowDown:'Down',ArrowLeft:'Left',ArrowRight:'Right'};
+const KEYS={Space:'Space',Period:'Period',Backslash:'BackSlash',Digit0:'Zero',Digit2:'Two',Digit7:'Seven',Digit1:'One',Digit4:'Four',Digit8:'Eight',ArrowUp:'Up',ArrowDown:'Down',ArrowLeft:'Left',ArrowRight:'Right'};
 'One Two Three Four Five Six Seven Eight Nine'.split(' ').forEach((n,i)=>KEYS['Numpad'+(i+1)]='Keypad'+n);
-addEventListener('keydown',e=>{if(e.ctrlKey||e.metaKey||e.altKey||!window.luaKey)return;
+addEventListener('keydown',e=>{if(document.activeElement.tagName=='INPUT'||e.ctrlKey||e.metaKey||e.altKey||!window.luaKey)return;
  const k=/^Key[A-Z]$/.test(e.code)?e.code[3]:KEYS[e.code];if(!k)return;e.preventDefault();if(!e.repeat)luaKey(k,e.shiftKey)});
+addEventListener('mousemove',e=>{if(window.luaMouse)luaMouse(e.clientX,e.clientY)});
 addEventListener('resize',()=>H.fit());
 function boot(){const p=document.getElementById('load');try{fengari.load(document.getElementById('src').textContent,'rotfield')();p.remove();H.fit()}
  catch(err){p.textContent='Could not start the game: '+err.message}}
