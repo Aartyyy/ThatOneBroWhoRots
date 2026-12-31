@@ -1320,7 +1320,7 @@ window.H={root,
  play(id,v){const u=id.replace('rbxasset://sounds/rotfield/','sounds/');
   ac||=new (window.AudioContext||window.webkitAudioContext)();ac.resume();
   audio[u]||=fetch(u).then(r=>{if(!r.ok)throw new Error('HTTP '+r.status);return r.arrayBuffer()}).then(b=>ac.decodeAudioData(b));
-  audio[u].then(buf=>{const src=ac.createBufferSource(),g=ac.createGain();src.buffer=buf;g.gain.value=Math.min(1,v);src.connect(g).connect(ac.destination);src.start()})
+  audio[u].then(buf=>{const src=ac.createBufferSource(),g=ac.createGain();src.buffer=buf;g.gain.value=v*(/step_(grass|road)_/.test(u)?4:/step_brush_/.test(u)?8:/step_floor_/.test(u)?2:1);src.connect(g).connect(ac.destination);src.start()})
   .catch(e=>{delete audio[u];soundError(u+': '+e.message)})}
 };
 let ac;
