@@ -1298,10 +1298,6 @@ end)
 newGame()
 render()</script>
 <script>
-const inDiscord=location.hostname.endsWith('.discordsays.com');
-document.write('<script src="'+(inDiscord?'':'https://cdn.jsdelivr.net')+'/npm/fengari-web@0.1.4/dist/fengari-web.js"><\/script>');
-</script>
-<script>
 const root=document.getElementById('app'), texts=new Set(), audio={};
 window.H={root,
  make(c){const e=document.createElement('div');e.className=c;if(c.startsWith('Text')){e.classList.add('t');texts.add(e)}return e},
@@ -1328,11 +1324,21 @@ const KEYS={Space:'Space',Period:'Period',Backslash:'BackSlash',Digit0:'Zero',Di
 addEventListener('keydown',e=>{if(e.ctrlKey||e.metaKey||e.altKey||!window.luaKey)return;
  const k=/^Key[A-Z]$/.test(e.code)?e.code[3]:KEYS[e.code];if(!k)return;e.preventDefault();if(!e.repeat)luaKey(k,e.shiftKey)});
 addEventListener('resize',()=>H.fit());
-setTimeout(()=>{const p=document.getElementById('load');try{fengari.load(document.getElementById('src').textContent,'rotfield')();p.remove();H.fit()}
- catch(err){p.textContent='Could not start the game: '+err.message}},50);
+function boot(){const p=document.getElementById('load');try{fengari.load(document.getElementById('src').textContent,'rotfield')();p.remove();H.fit()}
+ catch(err){p.textContent='Could not start the game: '+err.message}}
+const FILE='npm/fengari-web@0.1.4/dist/fengari-web.js', failed=[];
+const sources=location.hostname.endsWith('.discordsays.com')?['/'+FILE,'/.proxy/'+FILE]:['https://cdn.jsdelivr.net/'+FILE];
+function load(i){
+ if(i==sources.length){document.getElementById('load').textContent='Could not load the Lua interpreter. '+failed.join(' ; ');return}
+ const t=document.createElement('script');t.src=sources[i];
+ t.onload=()=>{if(window.fengari)setTimeout(boot,50);else{failed.push(sources[i]+' loaded but did not run');load(i+1)}};
+ t.onerror=()=>{failed.push(sources[i]+' was blocked or not found');load(i+1)};
+ document.head.appendChild(t)}
+addEventListener('securitypolicyviolation',e=>failed.push('security policy: '+e.violatedDirective));
+load(0);
 </script>
 <script type="module">
-const APP_ID='11588099534154760294';
+const APP_ID='1588099534154760294';
 if(location.hostname.endsWith('.discordsays.com')){
  const {DiscordSDK}=await import('/npm/@discord/embedded-app-sdk@2.5.0/+esm');
  await new DiscordSDK(APP_ID).ready();
