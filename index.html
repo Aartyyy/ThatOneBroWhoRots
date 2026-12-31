@@ -1,3 +1,121 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Rotfield</title>
+<meta name="claude:search" content="Rotfield is a turn-based zombie survival roguelike played in the browser. Scavenge, craft and fight on a tile map, using the keyboard or on-screen buttons, to build a rescue beacon.">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+html,body{margin:0;height:100%;background:#101012;overflow:hidden}
+#app{position:fixed;inset:0;font-family:Consolas,Menlo,monospace;user-select:none;touch-action:manipulation}
+#app div{position:absolute;box-sizing:border-box;background:#101012}
+#app .t{display:flex;align-items:center;justify-content:center;white-space:pre;overflow:hidden;line-height:1.15;color:#e1e1d7}
+#app .ScreenGui{inset:0}
+#app input{position:absolute;box-sizing:border-box;border:0;color:#e1e1d7;font:18px monospace;padding:0 8px}
+#app .TextButton{cursor:pointer}
+#app .TextButton:hover{filter:brightness(1.3)}
+#load{position:fixed;inset:40% 0;text-align:center;color:#e1e1d7;font-family:monospace}
+</style>
+<div id="app"></div><p id="load">Building the world…</p>
+<script type="text/plain" id="src">
+
+local js = require "js"
+local H = js.global.H
+function iter(t) if t[1] ~= nil then return ipairs(t) end return pairs(t) end
+math.sign = function(n) return n > 0 and 1 or n < 0 and -1 or 0 end
+math.round = function(n) return math.floor(n + 0.5) end
+math.clamp = function(n, a, b) return math.max(a, math.min(b, n)) end
+table.find = function(t, v) for i, x in ipairs(t) do if x == v then return i end end end
+table.clear = function(t) for k in pairs(t) do t[k] = nil end end
+task = {defer = function(f) H:defer(function() f() end) end}
+table.clone = function(t) return {table.unpack(t)} end
+bit32 = {bor = function(a, b) return a | b end, band = function(a, b) return a & b end}
+local fmt = string.format
+string.format = function(f, ...)
+  local a, i = {...}, 0
+  for spec in f:gmatch("%%[-%d.]*([a-zA-Z%%])") do
+    if spec ~= "%" then i = i + 1 if spec == "d" then a[i] = math.floor(a[i]) end end
+  end
+  return fmt(f, table.unpack(a))
+end
+Random = {new = function() return {
+  NextInteger = function(_, a, b) return math.random(a, b) end,
+  NextNumber = function(_, a, b) a, b = a or 0, b or 1 return a + math.random() * (b - a) end} end}
+local C = {}
+C.__index = C
+local function col(r, g, b) return setmetatable({r=r, g=g, b=b}, C) end
+function C:Lerp(o, t) return col(self.r+(o.r-self.r)*t, self.g+(o.g-self.g)*t, self.b+(o.b-self.b)*t) end
+Color3 = {fromRGB = col, new = function(r, g, b) return col(r*255, g*255, b*255) end}
+UDim2 = {fromScale = function(x, y) return {x=x, y=y} end}
+local values = {Space=32, Period=46}
+Enum = setmetatable({}, {__index = function(E, cat)
+  local c = setmetatable({}, {__index = function(c, name)
+    local v = {Name = name, Value = #name == 1 and string.byte(name:lower()) or values[name] or 0}
+    rawset(c, name, v) return v end})
+  rawset(E, cat, c) return c end})
+Instance = {new = function(class)
+  local props = {}
+  local helper = class == "UIStroke" or class == "UITextSizeConstraint"
+  local el = (class ~= "Sound" and not helper) and H:make(class) or nil
+  local signal = function(f) return {Connect = function(_, fn) f(fn) end} end
+  local methods = {
+    IsA = function(_, c) return c == class end,
+    ClearAllChildren = function() el:replaceChildren() end,
+    CaptureFocus = function() el:focus() end,
+    Activated = signal(function(fn) H:click(el, function() fn() H:fit() end) end),
+    FocusLost = signal(function(fn) H:focusLost(el, function(...) fn(select(-1, ...)) H:fit() end) end)}
+  return setmetatable({}, {
+    __index = function(_, k)
+      if k == "el" then return el end
+      if el and k == "Text" and class == "TextBox" then return el.value end
+      if k == "AbsolutePosition" then local r = el:getBoundingClientRect() return {X = r.left, Y = r.top} end
+      if k == "AbsoluteSize" then local r = el:getBoundingClientRect() return {X = r.width, Y = r.height} end
+      return methods[k] or props[k] end,
+    __newindex = function(_, k, v)
+      if helper then
+        props[k] = v
+        local to = props.Parent and props.Parent.el
+        if to and class == "UIStroke" and props.Color and props.Thickness then
+          local c = props.Color
+          H:stroke(to, fmt("rgb(%.0f,%.0f,%.0f)", c.r, c.g, c.b), props.Thickness)
+        elseif to and props.MaxTextSize then H:cap(to, props.MaxTextSize) end
+        return
+      end
+      if not el then props[k] = v return end
+      local a, b = v, nil
+      if k == "Position" or k == "Size" then a, b = v.x, v.y
+      elseif k == "TextColor3" or k == "BackgroundColor3" then a = fmt("rgb(%.0f,%.0f,%.0f)", v.r, v.g, v.b)
+      elseif k == "TextXAlignment" or k == "TextYAlignment" then a = v.Name
+      elseif k == "Parent" then a = v.el end
+      if k ~= "Parent" and k ~= "Position" and k ~= "Size" then
+        if props[k] == a and class ~= "TextBox" then return end
+        props[k] = a
+      end
+      if type(a) ~= "table" then H:set(el, k, a, b) end
+    end}) end}
+local binding, began, moved
+local shift = false
+local services = {
+  Players = {LocalPlayer = {WaitForChild = function() return {el = H.root} end}},
+  ContextActionService = {BindActionAtPriority = function(_, _, fn) binding = fn end},
+  UserInputService = {
+    IsKeyDown = function() return shift end, GetFocusedTextBox = function() end,
+    InputBegan = {Connect = function(_, fn) began = fn end},
+    InputChanged = {Connect = function(_, fn) moved = fn end}},
+  SoundService = {PlayLocalSound = function(_, s) H:play(s.SoundId, s.Volume) end}}
+game = {GetService = function(_, n) return services[n] end}
+script = {Parent = {FindFirstChild = function() end}}
+function onKey_(...)
+  local name, sh = select(-2, ...)
+  shift = sh
+  local code = Enum.KeyCode[name]
+  binding(nil, Enum.UserInputState.Begin, {KeyCode = code})
+  began({KeyCode = code})
+  H:fit()
+end
+js.global.luaKey = onKey_
+js.global.luaMouse = function(...)
+  local x, y = select(-2, ...)
+  if moved then moved({UserInputType = Enum.UserInputType.MouseMovement, Position = {X = x, Y = y}}) H:fit() end
+end
 -- ROTFIELD: turn-based survival roguelike. Put in StarterPlayer > StarterPlayerScripts as a LocalScript.
 local Players = game:GetService("Players")
 local CAS = game:GetService("ContextActionService")
@@ -89,7 +207,7 @@ local CUES = { -- log text -> sounds
 }
 
 local function msg(s)
-	for _, cue in CUES do
+	for _, cue in iter(CUES) do
 		if string.find(s, cue[1], 1, true) then
 			for i = 2, #cue do
 				play(cue[i] == "hit" and WEAPONS[p.wield] and KIND_SOUND[WEAPONS[p.wield].kind] or cue[i])
@@ -104,7 +222,7 @@ local function has(item, n) return (inv[item] or 0) >= (n or 1) end
 local function key(x, y) return y * SIZE + x end
 local function tile(x, y) return (map[y] and map[y][x]) or "#" end
 local function zombieAt(x, y)
-	for i, z in zombies do
+	for i, z in iter(zombies) do
 		if z.x == x and z.y == y then return z, i end
 	end
 	return nil
@@ -123,8 +241,8 @@ end
 local function spawn(minDist)
 	if p.noZombies then return end
 	local near = 0
-	for _, z in zombies do
-		if math.abs(z.x-p.x) < 30 and math.abs(z.y-p.y) < 30 then near += 1 end
+	for _, z in iter(zombies) do
+		if math.abs(z.x-p.x) < 30 and math.abs(z.y-p.y) < 30 then near = near + 1 end
 	end
 	if near >= 14 then return end
 	for _ = 1, 50 do
@@ -357,74 +475,8 @@ local PLANS = { -- original floor plans, 20x20, entrance on the bottom edge
 		"::::::::::::::::::::",
 	},
 }
-PLANS.motel = {
-	"####################",
-	"#M_#DD#M_#DD#M_#DD_#",
-	"#+_#__#+_#__#+_#___#",
-	"#_____#_____#______#",
-	"##o+####o+####o+####",
-	"::::::::::::::::::::",
-	"::::::::::::::::::::",
-	"##o+####o+####::::::",
-	"#_____#_____#:::::::",
-	"#+_#__#+_#__#:::::::",
-	"#M_#DD#M_#DD#:::::::",
-	"##############::::::",
-	"::::::::::::::::::::",
-	"::::::::::::::######",
-	"::::::::::::::#CC__#",
-	"::::::::::::::o____#",
-	"::::::::::::::+____#",
-	"::::::::::::::o__DD#",
-	"::::::::::::::######",
-	"::::::::::::::::::::",
-}
-PLANS.gas = {
-	"####################",
-	"#WW____#FFFFFF_____#",
-	"#______#___________#",
-	"#______+___________#",
-	"#______#__SS__SS___#",
-	"###++###__SS__SS___o",
-	":::::::#__SS__SS___#",
-	":::::::o___________o",
-	":::::::#_______CCC_#",
-	":::::::####o++o#####",
-	"::::::::::::::::::::",
-	"::::::::::::::::::::",
-	":::#::::::#::::::#::",
-	"::::::::::::::::::::",
-	"::::::::::::::::::::",
-	":::#::::::#::::::#::",
-	"::::::::::::::::::::",
-	"::::::::::::::::::::",
-	"::::::::::::::::::::",
-	"::::::::::::::::::::",
-}
-PLANS.fire = {
-	"####################",
-	"#DD_DD_#CCCC___#SSS#",
-	"#______#_______#___#",
-	"#______+_______+___#",
-	"#DD_DD_#__CC___#SSS#",
-	"####+########+######",
-	"#__________________#",
-	"o__________________o",
-	"#_____#______#_____#",
-	"o__________________o",
-	"#SS___#______#___SS#",
-	"#SS________________#",
-	"#__________________#",
-	"###++++##++++##+####",
-	"::::::::::::::::::::",
-	"::::::::::::::::::::",
-	"::::::::::::::::::::",
-	"::::::::::::::::::::",
-	"::::::::::::::::::::",
-	"::::::::::::::::::::",
-}
 local PLAN_FOR = {pharmacy="store", hardware="store", bookstore="library", clothing="store", cs="store", lq="store",
-	ch="church", pd="police", wh="warehouse", sc="school", house="house", store="store", library="library", mo="motel", gs="gas", fd="fire"}
+	ch="church", pd="police", wh="warehouse", sc="school", house="house", store="store", library="library", mo="school"}
 
 -- a big shell split into four rooms, for kinds without their own plan
 local function shell()
@@ -439,7 +491,7 @@ local function shell()
 			elseif x == sx or y == sy then c = "#" end
 			if y == 19 and (x == 4 or x == 16) then c = "+" end
 			if (x == sx and (y == sy//2+1 or y == sy+4)) or (y == sy and (x == sx//2+1 or x == sx+4)) then c = "+" end
-			line ..= c
+			line = line .. c
 		end
 		rows[y] = line
 	end
@@ -451,7 +503,7 @@ local function building(ox, oy, kind)
 	local plan = PLANS[PLAN_FOR[kind]] or shell()
 	-- turn the entrance towards a neighbouring street
 	local cx, cy, turns = ox//CELL, oy//CELL, 0
-	for _, side in {{0,1,0}, {-1,0,1}, {0,-1,2}, {1,0,3}} do
+	for _, side in iter({{0,1,0}, {-1,0,1}, {0,-1,2}, {1,0,3}}) do
 		local row = over_map[cy+side[2]]
 		local n = row and row[cx+side[1]]
 		if n and string.match(n, "^r%d") then turns = side[3] break end
@@ -483,10 +535,10 @@ local function building(ox, oy, kind)
 		end
 	end
 	if PLANS[PLAN_FOR[kind]] then
-		for _, spot in spots do
+		for _, spot in iter(spots) do
 			-- use this building's own loot for that kind of furniture, if it has any
 			local choices = {}
-			for _, name in def[2] do
+			for _, name in iter(def[2]) do
 				if FURNITURE[name][1] == spot[3] then table.insert(choices, FURNITURE[name]) end
 			end
 			local set = choices[1] and choices[rng:NextInteger(1,#choices)] or FURNITURE[def[2][rng:NextInteger(1,#def[2])]]
@@ -502,7 +554,7 @@ local function building(ox, oy, kind)
 		end
 	end
 	if kind == "radio" then
-		for _, item in {"radio part","battery","scrap"} do
+		for _, item in iter({"radio part","battery","scrap"}) do
 			local spot = used[rng:NextInteger(1,#used)]
 			place(spot[1], spot[2], item)
 		end
@@ -513,7 +565,7 @@ local function newGame()
 	map, loot, zombies, inv, log, over = {}, {}, {}, {}, {}, false
 	p = {x=12*CELL+9, y=12*CELL+9, cx=12, cy=12, pain=0, hunger=10, thirst=10, bleed={}, infection=0, known={}, turn=0, moves=0, last=0, seen={}}
 	p.skills = {}
-	for _, skill in {"melee","unarmed","bashing","cutting","piercing","dodging","first aid","fabrication","electronics","tailoring","cooking","survival"} do p.skills[skill] = {level=0, xp=0} end
+	for _, skill in iter({"melee","unarmed","bashing","cutting","piercing","dodging","first aid","fabrication","electronics","tailoring","cooking","survival"}) do p.skills[skill] = {level=0, xp=0} end
 	p.parts = {head=100, torso=100, ["left arm"]=100, ["right arm"]=100, ["left leg"]=100, ["right leg"]=100}
 	local size = CELL * CELLS
 	over_map = {}
@@ -525,7 +577,7 @@ local function newGame()
 			local back = dx == 1 and 8 or dx == -1 and 2 or dy == 1 and 1 or 4
 			road[a] = bit32.bor(road[a] or 0, out)
 			road[b] = bit32.bor(road[b] or 0, back)
-			x += dx y += dy
+			x = x + dx y = y + dy
 		end
 	end
 	-- seven cities out of nine districts; district 4 (the middle) is always one, and you start there
@@ -535,7 +587,7 @@ local function newGame()
 		isCity[d] = true
 		table.insert(cities, d)
 	end
-	for n, d in cities do
+	for n, d in iter(cities) do
 		local x, y = (d % 3)*10 + 2, (d // 3)*10 + 2
 		link(x,y, 1,0, 3) link(x,y+3, 1,0, 3) link(x,y, 0,1, 3) link(x+3,y, 0,1, 3) -- ring road
 		if n > 1 then -- highway from the previous city
@@ -557,7 +609,7 @@ local function newGame()
 	-- three radio stations, each in a different corner, never on a road
 	local corners = {{0,0}, {27,0}, {0,27}, {27,27}}
 	table.remove(corners, rng:NextInteger(1,4))
-	for _, c in corners do
+	for _, c in iter(corners) do
 		local cx, cy
 		repeat cx, cy = c[1]+rng:NextInteger(0,2), c[2]+rng:NextInteger(0,2)
 		until not road[cy*CELLS+cx]
@@ -592,15 +644,15 @@ local function newGame()
 		elseif bit == 8 then return 1, lo, hi, hi else return lo, lo, CELL, hi end
 	end
 	local function paintRoad(ox, oy, m)
-		for _, pass in {{0, ":"}, {2, "a"}} do
-			for _, bit in {1,2,4,8} do
+		for _, pass in iter({{0, ":"}, {2, "a"}}) do
+			for _, bit in iter({1,2,4,8}) do
 				local x1, y1, x2, y2 = arm(m, bit, pass[1])
 				if x1 then fill(ox, oy, x1, y1, x2, y2, pass[2]) end
 			end
 		end
 		local ways = 0
-		for _, bit in {1,2,4,8} do
-			if bit32.band(m, bit) ~= 0 then ways += 1 end
+		for _, bit in iter({1,2,4,8}) do
+			if bit32.band(m, bit) ~= 0 then ways = ways + 1 end
 		end
 		for along = 1, CELL do
 			local junction = ways > 2 and along >= 9 and along <= 15
@@ -665,7 +717,7 @@ local BOOKS = { -- title: skill it teaches, highest level it can take you to
 	["Patch Them Up"]={skill="first aid", max=5},
 }
 local WEAPON_SKILL = {}
-for name, w in WEAPONS do WEAPON_SKILL[name] = w.kind end
+for name, w in iter(WEAPONS) do WEAPON_SKILL[name] = w.kind end
 
 local CAPACITY = 12
 
@@ -674,14 +726,14 @@ local function practice(skill, xp, cap)
 	local sk = p.skills[skill]
 	cap = cap or 10
 	if sk.level >= cap then return end
-	sk.xp += xp
+	sk.xp = sk.xp + xp
 	while sk.xp >= (sk.level+1)*100 and sk.level < cap do
-		sk.xp -= (sk.level+1)*100
-		sk.level += 1
+		sk.xp = sk.xp - (sk.level+1)*100
+		sk.level = sk.level + 1
 		msg("Your "..skill.." skill is now "..sk.level..".")
 	end
 end
-for title in BOOKS do WEIGHT[title] = 0.5 end
+for title in iter(BOOKS) do WEIGHT[title] = 0.5 end
 
 local function label(item)
 	return BOOKS[item] and item.." ("..BOOKS[item].skill..")" or item
@@ -689,13 +741,13 @@ end
 
 local function load_()
 	local total = 0
-	for item, n in inv do total += WEIGHT[item] * n end
+	for item, n in iter(inv) do total = total + WEIGHT[item] * n end
 	return total
 end
 
 local function owned()
 	local list = {}
-	for _, item in ITEMS do
+	for _, item in iter(ITEMS) do
 		if has(item) then table.insert(list, item) end
 	end
 	return list
@@ -711,8 +763,8 @@ end
 
 local function randomPart()
 	local roll = rng:NextInteger(1, 100)
-	for i, w in HIT_WEIGHT do
-		roll -= w
+	for i, w in iter(HIT_WEIGHT) do
+		roll = roll - w
 		if roll <= 0 then return PARTS[i] end
 	end
 	return "torso"
@@ -725,13 +777,13 @@ end
 
 local function speed()
 	local v = 100
-	if p.hunger >= 60 then v -= 10 end
-	if p.hunger >= 85 then v -= 10 end
-	if p.thirst >= 60 then v -= 10 end
-	if p.thirst >= 85 then v -= 15 end
-	v -= math.floor(p.pain / 3)
-	if p.infection > 0 then v -= 10 end
-	v -= math.ceil(math.max(0, load_() - CAPACITY - (has("backpack") and 10 or 0)) * 3) -- overloaded
+	if p.hunger >= 60 then v = v - 10 end
+	if p.hunger >= 85 then v = v - 10 end
+	if p.thirst >= 60 then v = v - 10 end
+	if p.thirst >= 85 then v = v - 15 end
+	v = v - math.floor(p.pain / 3)
+	if p.infection > 0 then v = v - 10 end
+	v = v - math.ceil(math.max(0, load_() - CAPACITY - (has("backpack") and 10 or 0)) * 3) -- overloaded
 	return math.max(25, v)
 end
 
@@ -744,8 +796,8 @@ local function canSee(x0, y0, x1, y1)
 	local err, x, y = dx + dy, x0, y0
 	while x ~= x1 or y ~= y1 do
 		local e2 = 2*err
-		if e2 >= dy then err += dy x += sx end
-		if e2 <= dx then err += dx y += sy end
+		if e2 >= dy then err = err + dy x = x + sx end
+		if e2 <= dx then err = err + dx y = y + sy end
 		if (x ~= x1 or y ~= y1) and OPAQUE[tile(x, y)] then return false end
 	end
 	return true
@@ -779,7 +831,7 @@ local function zombieStep(z) -- performs one action and returns its move cost
 	end
 	local first, second = {sx,0}, {0,sy}
 	if math.abs(dy) > math.abs(dx) then first, second = second, first end
-	for _, d in {{sx,sy}, first, second} do
+	for _, d in iter({{sx,sy}, first, second}) do
 		local nx, ny = z.x + d[1], z.y + d[2]
 		local t = tile(nx, ny)
 		if t == "o" and z.alert > 0 then
@@ -797,25 +849,25 @@ local function zombieStep(z) -- performs one action and returns its move cost
 end
 
 local function passSecond()
-	p.turn += 1
+	p.turn = p.turn + 1
 	p.hunger = math.min(100, p.hunger + 100/172800)
 	p.thirst = math.min(100, p.thirst + 100/86400)
 	if p.hunger >= 100 and p.turn % 300 == 0 then hurt("torso", 1) end
 	if p.thirst >= 100 and p.turn % 120 == 0 then hurt("torso", 1) end
 	if p.turn % 10 == 0 then p.pain = math.max(0, p.pain - 1) end
-	for part, left in p.bleed do
+	for part, left in iter(p.bleed) do
 		if left % 5 == 0 then hurt(part, 1) end
 		p.bleed[part] = left > 1 and left - 1 or nil
 	end
-	if p.infection > 0 then p.infection += 100/86400 end
+	if p.infection > 0 then p.infection = p.infection + 100/86400 end
 	if p.hunger < 60 and p.thirst < 60 and not next(p.bleed) and p.turn % 300 == 0 then
-		for _, part in PARTS do p.parts[part] = math.min(100, p.parts[part]+1) end
+		for _, part in iter(PARTS) do p.parts[part] = math.min(100, p.parts[part]+1) end
 	end
-	for _, z in zombies do
-		if math.abs(z.x-p.x) > 65 or math.abs(z.y-p.y) > 65 then continue end
-		z.moves += z.speed
-		while z.moves > 0 do z.moves -= zombieStep(z) end
-		z.alert = math.max(0, z.alert - 1)
+	for _, z in iter(zombies) do
+		if math.abs(z.x-p.x) > 65 or math.abs(z.y-p.y) > 65 then goto skip end
+		z.moves = z.moves + z.speed
+		while z.moves > 0 do z.moves = z.moves - zombieStep(z) end
+		z.alert = math.max(0, z.alert - 1) ::skip::
 	end
 	if p.turn % (night() and 45 or 120) == 0 then spawn(14) end
 	if p.parts.head <= 0 or p.parts.torso <= 0 or p.infection >= 100 then
@@ -825,7 +877,7 @@ local function passSecond()
 end
 
 local function danger()
-	for _, z in zombies do
+	for _, z in iter(zombies) do
 		if math.abs(z.x-p.x) + math.abs(z.y-p.y) <= 6 and canSee(p.x, p.y, z.x, z.y) then return true end
 	end
 	return false
@@ -834,9 +886,9 @@ end
 -- Spends moves, advancing the world. Long (interruptible) actions return false if stopped.
 local function spend(cost, long)
 	p.last, p.hurt = cost, false
-	p.moves -= cost
+	p.moves = p.moves - cost
 	while p.moves < 0 and not over do
-		p.moves += speed()
+		p.moves = p.moves + speed()
 		passSecond()
 		if long and (p.hurt or danger()) and p.moves < 0 then
 			p.moves = 0
@@ -851,10 +903,10 @@ local function attack(z, i)
 	local w = WEAPONS[p.wield]
 	local dmg = rng:NextInteger(2,5) + (w and w.damage or 0)
 	local skill = WEAPON_SKILL[p.wield] or "unarmed"
-	dmg += math.floor(level(skill) * 0.8 + level("melee") * 0.4)
+	dmg = dmg + math.floor(level(skill) * 0.8 + level("melee") * 0.4)
 	practice(skill, 8)
 	practice("melee", 4)
-	z.hp -= dmg
+	z.hp = z.hp - dmg
 	z.alert, z.tx, z.ty = 30, p.x, p.y
 	dmg = math.max(1, math.floor(dmg / limbFactor("arm")))
 	msg("You hit for "..dmg..".")
@@ -870,7 +922,7 @@ local function reach()
 	local w = WEAPONS[p.wield]
 	if not w or w.reach < 2 then msg("Wield a spear to reach.") return end
 	local best, bestDist = nil, math.huge
-	for i, z in zombies do
+	for i, z in iter(zombies) do
 		local dx, dy = z.x - p.x, z.y - p.y
 		local far = math.max(math.abs(dx), math.abs(dy))
 		local between = tile(p.x + math.round(dx/2), p.y + math.round(dy/2))
@@ -889,7 +941,7 @@ local function resume()
 	while a.left > 0 do
 		local v = speed()
 		spend(v)
-		a.left -= v
+		a.left = a.left - v
 		if over then return end
 		if a.left > 0 and not a.ignore and (p.hurt or danger()) then
 			openMenu(p.hurt and "You're being attacked! Keep going?" or "A zombie is close! Keep going?", {
@@ -913,7 +965,7 @@ local BASH = { -- tile: min strength, max strength, becomes, noise radius
 	["o"]={3, 6, "f", 16}, ["f"]={1, 1, "O", 12}, ["+"]={8, 80, "_", 14}}
 
 
-for tileName in FURN do BASH[tileName] = {6, 24, "_", 12} end
+for tileName in iter(FURN) do BASH[tileName] = {6, 24, "_", 12} end
 
 local function smashTile(x, y)
 	local b = BASH[map[y][x]]
@@ -924,13 +976,13 @@ local function smashTile(x, y)
 	local power = (8 + (w and w.smash or 0)) / limbFactor("arm")
 	local broke = power >= rng:NextNumber(b[1], b[2])
 	local hopeless = not broke and power <= b[1]
-	for _, z in zombies do -- noise
+	for _, z in iter(zombies) do -- noise
 		if math.max(math.abs(z.x-x), math.abs(z.y-y)) <= b[4] then z.alert, z.tx, z.ty = 30, x, y end
 	end
 	if broke then
 		local furniture = FURN[map[y][x]]
 		if furniture then -- smashing salvages far less than taking apart
-			for item, n in furniture[3] do
+			for item, n in iter(furniture[3]) do
 				for _ = 1, n//2 do place(x, y, item) end
 			end
 		end
@@ -976,12 +1028,12 @@ local function move(dx, dy)
 		local k = key(nx, ny)
 		if not loot[k] or #loot[k] == 0 then msg("Empty.") return end
 		start(500, function()
-			for _, item in loot[k] do add(item) end
+			for _, item in iter(loot[k]) do add(item) end
 			msg("Found: "..table.concat(loot[k], ", "))
 			loot[k] = {}
 		end)
 	elseif t == "T" then
-		for _, o in zombies do
+		for _, o in iter(zombies) do
 			if math.abs(o.x-p.x)+math.abs(o.y-p.y) < 14 then o.alert, o.tx, o.ty = 60, p.x, p.y end
 		end
 		start(12000, function() map[ny][nx] = "." add("wood", 2) msg("The tree falls. +2 wood") end)
@@ -997,7 +1049,7 @@ local function move(dx, dy)
 end
 
 local function remove(item)
-	inv[item] -= 1
+	inv[item] = inv[item] - 1
 	if p.wield == item and not has(item) then p.wield = nil end
 end
 
@@ -1029,7 +1081,7 @@ end
 
 local function itemMenu(title, filter, action)
 	local options = {}
-	for _, item in ITEMS do
+	for _, item in iter(ITEMS) do
 		if has(item) and filter(item) then
 			local label = string.format("%s x%d (%.1f kg)%s", label(item), inv[item], WEIGHT[item]*inv[item], p.wield == item and " [wielded]" or "")
 			table.insert(options, {label, function() p.menu = nil action(item) end})
@@ -1069,7 +1121,7 @@ end
 local function apply()
 	local options = {}
 	if has("bandage") then
-		for _, part in PARTS do
+		for _, part in iter(PARTS) do
 			table.insert(options, {string.format("Bandage %s (%d)%s", part, p.parts[part], p.bleed[part] and " BLEEDING" or ""), function()
 				p.menu = nil
 				start(1000, function()
@@ -1146,12 +1198,12 @@ end
 local function missing(r)
 	local skill = skillFor(r)
 	if level(skill) < r[4] then return skill.." "..r[4] end
-	for _, job in r[6] do
+	for _, job in iter(r[6]) do
 		local ok = false
-		for _, tool in QUALITY[job] do ok = ok or has(tool) end
+		for _, tool in iter(QUALITY[job]) do ok = ok or has(tool) end
 		if not ok then return "a tool to "..job.." ("..table.concat(QUALITY[job], ", ")..")" end
 	end
-	for _, part in r[7] do
+	for _, part in iter(r[7]) do
 		if not pickPart(part) then return part[1].." "..table.concat(part, " or ", 2) end
 	end
 	return nil
@@ -1163,7 +1215,7 @@ local function make_(r)
 	if need then msg(r[1].." needs "..need..".") return end
 	start(math.floor(r[5] * 100 * (1 - 0.05*level(skillFor(r)))), function()
 		if missing(r) then return end
-		for _, part in r[7] do
+		for _, part in iter(r[7]) do
 			local item = pickPart(part)
 			for _ = 1, part[1] do remove(item) end
 		end
@@ -1179,13 +1231,13 @@ end
 
 local function craftMenu()
 	local cats = {}
-	for _, cat in {"Materials","Medical","Food","Weapons","Gear"} do
+	for _, cat in iter({"Materials","Medical","Food","Weapons","Gear"}) do
 		table.insert(cats, {cat, function()
 			local options = {}
-			for _, r in RECIPES do
+			for _, r in iter(RECIPES) do
 				if r[3] == cat then
 					local parts = {}
-					for _, part in r[7] do table.insert(parts, part[1].." "..table.concat(part, "/", 2)) end
+					for _, part in iter(r[7]) do table.insert(parts, part[1].." "..table.concat(part, "/", 2)) end
 					table.insert(options, {(missing(r) and "- " or "+ ")..r[1].." ["..skillFor(r).." "..r[4].."]: "..table.concat(parts, ", "), function() make_(r) end})
 				end
 			end
@@ -1197,7 +1249,7 @@ end
 
 local function skillMenu()
 	local options = {}
-	for _, skill in SKILLS do
+	for _, skill in iter(SKILLS) do
 		local sk = p.skills[skill]
 		table.insert(options, {string.format("%s: level %d (%d/%d)", skill, sk.level, sk.xp, (sk.level+1)*100), function() p.menu = nil end})
 	end
@@ -1211,7 +1263,7 @@ local function pickUp()
 			local x, y = p.x+dx, p.y+dy
 			local pile = loot[key(x, y)]
 			if tile(x, y) ~= "L" and pile then
-				for _, item in pile do
+				for _, item in iter(pile) do
 					table.insert(options, {label(item), function()
 						local i = table.find(pile, item)
 						if i and spend(100) then
@@ -1228,7 +1280,7 @@ local function pickUp()
 	if #options > 1 then
 		local all = table.clone(options)
 		table.insert(options, {"Take all of these", function()
-			for _, o in all do o[2]() end
+			for _, o in iter(all) do o[2]() end
 			p.menu = nil
 		end})
 	end
@@ -1262,7 +1314,7 @@ local function make(class, parent, x, y, w, h, props)
 	if class ~= "Frame" and class ~= "ImageLabel" then
 		o.Font, o.TextColor3, o.TextScaled, o.Text = Enum.Font.Code, Color3.fromRGB(225,225,215), true, ""
 	end
-	for k, v in props or {} do o[k] = v end
+	for k, v in iter(props or {}) do o[k] = v end
 	o.Parent = parent
 	return o
 end
@@ -1314,7 +1366,7 @@ for m = 1, 15 do
 			local col, row = x == 8 or x == 9, y == 8 or y == 9
 			local on = (col and row) or (col and y < 8 and bit32.band(m,1) ~= 0) or (col and y > 9 and bit32.band(m,4) ~= 0)
 				or (row and x > 9 and bit32.band(m,2) ~= 0) or (row and x < 8 and bit32.band(m,8) ~= 0)
-			line ..= on and "X" or "."
+			line = line .. (on and "X" or ".")
 		end
 		table.insert(rows, line)
 	end
@@ -1397,7 +1449,7 @@ end
 
 local ITEM_COLOR = {["%"]=rgb(255,150,90), ["!"]=rgb(90,200,255), ["&"]=rgb(255,120,160), [")"]=rgb(230,230,240),
 	["*"]=rgb(215,170,110), ["$"]=rgb(255,230,60), ["("]=rgb(120,230,210), ["["]=rgb(160,180,255), B=rgb(190,150,255)}
-for title in BOOKS do ITEM_GLYPH[title] = "B" end
+for title in iter(BOOKS) do ITEM_GLYPH[title] = "B" end
 
 local CLOSED = {C=true, D=true, M=true, F=true} -- contents hidden unless you stand next to them
 local INFO = { -- name, description
@@ -1442,12 +1494,12 @@ local function describe(x, y)
 		table.insert(lines, "\nStand next to it to see inside.")
 	elseif pile and #pile > 0 then
 		local count, order = {}, {}
-		for _, item in pile do
+		for _, item in iter(pile) do
 			if not count[item] then count[item] = 0 table.insert(order, item) end
-			count[item] += 1
+			count[item] = count[item] + 1
 		end
 		table.insert(lines, "\nItems:")
-		for _, item in order do table.insert(lines, "  "..label(item)..(count[item] > 1 and " x"..count[item] or "")) end
+		for _, item in iter(order) do table.insert(lines, "  "..label(item)..(count[item] > 1 and " x"..count[item] or "")) end
 	end
 	return table.concat(lines, "\n")
 end
@@ -1478,7 +1530,7 @@ end
 local function render()
 	local radius = night() and 6 or 60
 	local zed = {} -- zombie positions, so each tile is a single lookup
-	for _, z in zombies do zed[key(z.x, z.y)] = true end
+	for _, z in iter(zombies) do zed[key(z.x, z.y)] = true end
 	for row = 1, VH do
 		for col = 1, VW do
 			local x, y = p.x + col - (VW+1)//2, p.y + row - (VH+1)//2
@@ -1523,7 +1575,7 @@ local function render()
 	mapBox.Visible = p.showMap == true
 	panel.Visible = p.menu ~= nil and not over
 	heading.Text = p.menu and p.menu.title.."  (space: cancel"..(#p.menu.options > 20 and ", . next page" or "")..")" or ""
-	for i, row in rows do
+	for i, row in iter(rows) do
 		local o = p.menu and p.menu.options[(p.menu.page or 0)*20 + i]
 		row.Visible = o ~= nil
 		if o then row.Text = string.char(96+i)..") "..o[1] end
@@ -1551,7 +1603,7 @@ spawnBox.FocusLost:Connect(function(entered)
 	if not entered then return end
 	local name, count = string.match(string.lower(spawnBox.Text), "^%s*(.-)%s*(%d*)%s*$")
 	local found = nil
-	for _, item in ITEMS do
+	for _, item in iter(ITEMS) do
 		local low = string.lower(item)
 		if low == name then found = item break end
 		if not found and name ~= "" and string.find(low, name, 1, true) then found = item end
@@ -1609,7 +1661,7 @@ local function button(text, x, y, w, h, fn)
 	make("TextButton", root, x, y, w, h, {Text=text, BackgroundColor3=Color3.fromRGB(50,52,60)}).Activated:Connect(fn)
 end
 local PAD = {{"↖ y",-1,-1},{"↑ k",0,-1},{"↗ u",1,-1},{"← h",-1,0},{"wait .",0,0},{"→ l",1,0},{"↙ b",-1,1},{"↓ j",0,1},{"↘ n",1,1}}
-for i, d in PAD do
+for i, d in iter(PAD) do
 	button(d[1], 0.69 + ((i-1)%3)*0.102, 0.43 + ((i-1)//3)*0.07, 0.098, 0.065, function()
 		act(function() if d[2] == 0 and d[3] == 0 then waitTurn() else move(d[2], d[3]) end end)
 	end)
@@ -1617,7 +1669,7 @@ end
 local COMMANDS = {{"inventory i", inventory}, {"pick up g", pickUp}, {"wield w", wieldMenu}, {"drop d", function() itemMenu("Drop what?", any, drop) end},
 	{"consume E", function() itemMenu("Consume what?", isFood, consume) end}, {"apply a", apply}, {"craft &", craftMenu},
 	{"close c", closeDoors}, {"reach f", reach}, {"wait long |", waitLong}, {"map m", toggleMap}}
-for i, c in COMMANDS do
+for i, c in iter(COMMANDS) do
 	button(c[1], 0.69 + ((i-1)%2)*0.153, 0.65 + ((i-1)//2)*0.058, 0.147, 0.054, function() act(c[2]) end)
 end
 button("restart Q", 0.843, 0.94, 0.147, 0.054, restart)
@@ -1626,7 +1678,7 @@ button("skills @", 0.205, 0.01, 0.1, 0.06, function() act(skillMenu) end)
 button("look x", 0.31, 0.01, 0.1, 0.06, function() toggleLook() render() end)
 button("+", 0.005, 0.01, 0.04, 0.06, function() zoomBy(-1) end)
 button("-", 0.05, 0.01, 0.04, 0.06, function() zoomBy(1) end)
-for i, d in PAD do
+for i, d in iter(PAD) do
 	local b = make("TextButton", mapBox, 0.76 + ((i-1)%3)*0.075, 0.56 + ((i-1)//3)*0.1, 0.07, 0.09, {ZIndex=5, Text=i == 5 and "close" or d[1]})
 	b.Activated:Connect(function()
 		if i == 5 then toggleMap() render() else scroll(d[2], d[3], 1) end
@@ -1716,3 +1768,67 @@ end)
 
 newGame()
 render()
+</script>
+<script>
+const root=document.getElementById('app'), texts=new Set(), audio={};
+window.H={root,
+ make(c){if(c=='TextBox'){const i=document.createElement('input');i.className=c;return i}const e=document.createElement('div');e.className=c;if(c.startsWith('Text')){e.classList.add('t');texts.add(e)}return e},
+ set(e,k,a,b){const s=e.style;
+  if(k=='Position'){s.left=a*100+'%';s.top=b*100+'%'}
+  else if(k=='Size'){s.width=a*100+'%';s.height=b*100+'%'}
+  else if(k=='TextColor3')s.color=a
+  else if(k=='BackgroundColor3')s.background=a
+  else if(k=='BackgroundTransparency'){if(a==1)s.background='transparent'}
+  else if(k=='Text'){if(e.tagName=='INPUT')e.value=a;else e.textContent=a}
+  else if(k=='PlaceholderText')e.placeholder=a
+  else if(k=='TextWrapped')e.style.whiteSpace=a?'pre-wrap':'pre'
+  else if(k=='Visible')s.display=a?'':'none'
+  else if(k=='ZIndex')s.zIndex=a
+  else if(k=='TextXAlignment')s.justifyContent=a=='Left'?'flex-start':'center'
+  else if(k=='TextYAlignment')s.alignItems=a=='Top'?'flex-start':'center'
+  else if(k=='Parent')a.appendChild(e)},
+ defer(f){setTimeout(()=>f(),0)},
+ stroke(e,c,n){e.style.boxShadow='inset 0 0 0 '+n+'px '+c},
+ cap(e,n){e.dataset.max=n},
+ focusLost(e,f){e.addEventListener('keydown',v=>{if(v.key=='Enter'){e.dataset.entered=1;e.blur()}else if(v.key=='Escape')e.blur()});e.addEventListener('blur',()=>{const ok=!!e.dataset.entered;delete e.dataset.entered;f(ok)});e.addEventListener('focus',()=>e.value='')},
+ click(e,f){e.addEventListener('click',()=>f())},
+ fit(){if(this.due)return;this.due=1;requestAnimationFrame(()=>{this.due=0;const out=[],wrap=[];for(const e of texts){const w=e.clientWidth,h=e.clientHeight,t=e.textContent;if(!w||!t)continue;
+  if(e.dataset.max){wrap.push(e);continue}
+  const l=t.split('\n'),n=Math.max(...l.map(x=>x.length));out.push([e,Math.floor(Math.min(100,h/(l.length*1.18),w/(n*.61)))+'px'])}
+  for(const [e,f] of out)if(e.style.fontSize!=f)e.style.fontSize=f
+  for(const e of wrap){let f=+e.dataset.max;e.style.fontSize=f+'px';while(f>7&&e.scrollHeight>e.clientHeight)e.style.fontSize=--f+'px'}})},
+ play(id,v){const u=id.replace('rbxasset://sounds/rotfield/','sounds/');
+  ac||=new (window.AudioContext||window.webkitAudioContext)();ac.resume();
+  audio[u]||=fetch(u).then(r=>{if(!r.ok)throw new Error('HTTP '+r.status);return r.arrayBuffer()}).then(b=>ac.decodeAudioData(b));
+  audio[u].then(buf=>{const src=ac.createBufferSource(),g=ac.createGain();src.buffer=buf;g.gain.value=v*(/step_(grass|road)_/.test(u)?4:/step_brush_/.test(u)?8:/step_floor_/.test(u)?2:1);src.connect(g).connect(ac.destination);src.start()})
+  .catch(e=>{delete audio[u];soundError(u+': '+e.message)})}
+};
+let ac;
+function soundError(m){let d=document.getElementById('snderr');if(!d){d=document.createElement('p');d.id='snderr';d.style.cssText='position:fixed;left:0;bottom:0;margin:0;background:#600;color:#fff;font:12px monospace;z-index:99;pointer-events:none';document.body.appendChild(d)}d.textContent='Sound failed: '+m}
+const KEYS={Space:'Space',Period:'Period',Backslash:'BackSlash',Digit0:'Zero',Digit2:'Two',Digit7:'Seven',Digit1:'One',Digit4:'Four',Digit8:'Eight',ArrowUp:'Up',ArrowDown:'Down',ArrowLeft:'Left',ArrowRight:'Right'};
+'One Two Three Four Five Six Seven Eight Nine'.split(' ').forEach((n,i)=>KEYS['Numpad'+(i+1)]='Keypad'+n);
+addEventListener('keydown',e=>{if(document.activeElement.tagName=='INPUT'||e.ctrlKey||e.metaKey||e.altKey||!window.luaKey)return;
+ const k=/^Key[A-Z]$/.test(e.code)?e.code[3]:KEYS[e.code];if(!k)return;e.preventDefault();if(!e.repeat)luaKey(k,e.shiftKey)});
+addEventListener('mousemove',e=>{if(window.luaMouse)luaMouse(e.clientX,e.clientY)});
+addEventListener('resize',()=>H.fit());
+function boot(){const p=document.getElementById('load');try{fengari.load(document.getElementById('src').textContent,'rotfield')();p.remove();H.fit()}
+ catch(err){p.textContent='Could not start the game: '+err.message}}
+const FILE='npm/fengari-web@0.1.4/dist/fengari-web.js', failed=[];
+const sources=location.hostname.endsWith('.discordsays.com')?['/'+FILE,'/.proxy/'+FILE]:['https://cdn.jsdelivr.net/'+FILE];
+sources.unshift('fengari-web.js');
+function load(i){
+ if(i==sources.length){document.getElementById('load').textContent='Could not load the Lua interpreter. '+failed.join(' ; ');return}
+ const t=document.createElement('script');t.src=sources[i];
+ t.onload=()=>{if(window.fengari)setTimeout(boot,50);else{failed.push(sources[i]+' loaded but did not run');load(i+1)}};
+ t.onerror=()=>{failed.push(sources[i]+' was blocked or not found');load(i+1)};
+ document.head.appendChild(t)}
+addEventListener('securitypolicyviolation',e=>failed.push('security policy: '+e.violatedDirective));
+load(0);
+</script>
+<script type="module">
+const APP_ID='1588099534154760294';
+if(location.hostname.endsWith('.discordsays.com')){
+ const {DiscordSDK}=await import('/npm/@discord/embedded-app-sdk@2.5.0/+esm');
+ await new DiscordSDK(APP_ID).ready();
+}
+</script>
