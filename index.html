@@ -452,7 +452,7 @@ const globals={
   catch(e){delete audio[u];console.warn('Sound failed',u,e)}}
 };
 
-const KEYS={Space:'Space',Period:'Period',Comma:'Comma',Semicolon:'Semicolon',Enter:'Return',NumpadEnter:'Return',Backslash:'BackSlash',ArrowUp:'Up',ArrowDown:'Down',ArrowLeft:'Left',ArrowRight:'Right',ShiftLeft:'LeftShift',ShiftRight:'RightShift'};
+const KEYS={Space:'Space',Period:'Period',Quote:'Quote',Comma:'Comma',Semicolon:'Semicolon',Enter:'Return',NumpadEnter:'Return',Backslash:'BackSlash',ArrowUp:'Up',ArrowDown:'Down',ArrowLeft:'Left',ArrowRight:'Right',ShiftLeft:'LeftShift',ShiftRight:'RightShift'};
 'Zero One Two Three Four Five Six Seven Eight Nine'.split(' ').forEach((n,i)=>{KEYS['Digit'+i]=n;KEYS['Numpad'+i]='Keypad'+n});
 addEventListener('keydown',e=>{if(document.activeElement.tagName=='INPUT'||e.ctrlKey||e.metaKey||e.altKey||e.repeat)return;
  const k=/^Key[A-Z]$/.test(e.code)?e.code[3]:KEYS[e.code];if(!k)return;e.preventDefault();send('key',k,e.shiftKey)});

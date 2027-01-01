@@ -8,9 +8,9 @@ local ZOOMS, zoom = {{21,15}, {35,25}, {55,39}, {81,57}}, 2
 local rng = Random.new()
 local map, loot, zombies, inv, p, log, over
 
-local ITEMS = {"canned beans","canned soup","crackers","dry rice","pasta","flour","sugar","salt","oats","peanut butter","jam","chocolate","jerky","apple","potato","onion","cooked rice","cooked pasta","porridge","stew","flatbread","baked potato","trail mix","water","dirty water","soda","juice","tea bag","coffee","hot tea","hot coffee","bandage","antibiotics","painkillers","disinfectant","sterile bandage","splint","rag","bedsheet","towel","thread","leather scrap","wood","plank","stick","scrap","pipe","wire","nails","duct tape","rope","glue","plastic bottle","tin can","paper","candle","bleach","charcoal","battery","radio part","circuit board","light bulb","broken radio","hammer","saw","sewing kit","lighter","matches","pot","pan","wrench","scissors","needle","jeans","t-shirt","leather belt","backpack","knife","kitchen knife","hatchet","bat","nail bat","crowbar","frying club","screwdriver","spear","knife spear","pitchfork","Alley Scrapping","The Heavy End","Keen Edges","Point First","Sheds and Sundries","Patch Them Up","Close Quarters","Footwork","Wire and Solder","The Patient Stitch","One Pot Meals","Living Off Lots"}
-local WEIGHT = {["canned beans"]=0.5, ["canned soup"]=0.5, ["crackers"]=0.2, ["dry rice"]=1, ["pasta"]=0.5, ["flour"]=1, ["sugar"]=0.5, ["salt"]=0.3, ["oats"]=0.8, ["peanut butter"]=0.5, ["jam"]=0.4, ["chocolate"]=0.1, ["jerky"]=0.2, ["apple"]=0.2, ["potato"]=0.2, ["onion"]=0.1, ["cooked rice"]=0.6, ["cooked pasta"]=0.6, ["porridge"]=0.6, ["stew"]=0.8, ["flatbread"]=0.3, ["baked potato"]=0.2, ["trail mix"]=0.3, ["water"]=1, ["dirty water"]=1, ["soda"]=0.4, ["juice"]=1, ["tea bag"]=0.01, ["coffee"]=0.2, ["hot tea"]=0.4, ["hot coffee"]=0.4, ["bandage"]=0.1, ["antibiotics"]=0.1, ["painkillers"]=0.05, ["disinfectant"]=0.3, ["sterile bandage"]=0.1, ["splint"]=0.4, ["rag"]=0.1, ["bedsheet"]=0.8, ["towel"]=0.4, ["thread"]=0.02, ["leather scrap"]=0.2, ["wood"]=2, ["plank"]=1.5, ["stick"]=0.3, ["scrap"]=1, ["pipe"]=1.5, ["wire"]=0.3, ["nails"]=0.2, ["duct tape"]=0.2, ["rope"]=0.8, ["glue"]=0.2, ["plastic bottle"]=0.05, ["tin can"]=0.05, ["paper"]=0.1, ["candle"]=0.2, ["bleach"]=1, ["charcoal"]=0.5, ["battery"]=0.4, ["radio part"]=1.2, ["circuit board"]=0.2, ["light bulb"]=0.1, ["broken radio"]=1, ["hammer"]=0.8, ["saw"]=0.7, ["sewing kit"]=0.2, ["lighter"]=0.05, ["matches"]=0.05, ["pot"]=1, ["pan"]=0.9, ["wrench"]=0.9, ["scissors"]=0.1, ["needle"]=0.01, ["jeans"]=0.6, ["t-shirt"]=0.2, ["leather belt"]=0.3, ["backpack"]=0.9, ["knife"]=0.3, ["kitchen knife"]=0.25, ["hatchet"]=0.9, ["bat"]=1.1, ["nail bat"]=1.3, ["crowbar"]=2, ["frying club"]=1.4, ["screwdriver"]=0.2, ["spear"]=1.8, ["knife spear"]=1.9, ["pitchfork"]=2.2}
-local ITEM_GLYPH = {["canned beans"]="%", ["canned soup"]="%", ["crackers"]="%", ["dry rice"]="%", ["pasta"]="%", ["flour"]="%", ["sugar"]="%", ["salt"]="%", ["oats"]="%", ["peanut butter"]="%", ["jam"]="%", ["chocolate"]="%", ["jerky"]="%", ["apple"]="%", ["potato"]="%", ["onion"]="%", ["cooked rice"]="%", ["cooked pasta"]="%", ["porridge"]="%", ["stew"]="%", ["flatbread"]="%", ["baked potato"]="%", ["trail mix"]="%", ["water"]="!", ["dirty water"]="!", ["soda"]="!", ["juice"]="!", ["tea bag"]="*", ["coffee"]="*", ["hot tea"]="!", ["hot coffee"]="!", ["bandage"]="&", ["antibiotics"]="&", ["painkillers"]="&", ["disinfectant"]="&", ["sterile bandage"]="&", ["splint"]="&", ["rag"]="*", ["bedsheet"]="*", ["towel"]="*", ["thread"]="*", ["leather scrap"]="*", ["wood"]="*", ["plank"]="*", ["stick"]="*", ["scrap"]="*", ["pipe"]="*", ["wire"]="*", ["nails"]="*", ["duct tape"]="*", ["rope"]="*", ["glue"]="*", ["plastic bottle"]="*", ["tin can"]="*", ["paper"]="*", ["candle"]="*", ["bleach"]="*", ["charcoal"]="*", ["battery"]="$", ["radio part"]="$", ["circuit board"]="$", ["light bulb"]="$", ["broken radio"]="$", ["hammer"]="(", ["saw"]="(", ["sewing kit"]="(", ["lighter"]="(", ["matches"]="(", ["pot"]="(", ["pan"]="(", ["wrench"]="(", ["scissors"]="(", ["needle"]="(", ["jeans"]="[", ["t-shirt"]="[", ["leather belt"]="[", ["backpack"]="[", ["knife"]=")", ["kitchen knife"]=")", ["hatchet"]=")", ["bat"]=")", ["nail bat"]=")", ["crowbar"]=")", ["frying club"]=")", ["screwdriver"]=")", ["spear"]=")", ["knife spear"]=")", ["pitchfork"]=")"}
+local ITEMS = {"rotten food","arm splint","cane","canned beans","canned soup","crackers","dry rice","pasta","flour","sugar","salt","oats","peanut butter","jam","chocolate","jerky","apple","potato","onion","cooked rice","cooked pasta","porridge","stew","flatbread","baked potato","trail mix","water","dirty water","soda","juice","tea bag","coffee","hot tea","hot coffee","bandage","antibiotics","painkillers","disinfectant","sterile bandage","leg splint","rag","bedsheet","towel","thread","leather scrap","wood","plank","stick","scrap","pipe","wire","nails","duct tape","rope","glue","plastic bottle","tin can","paper","candle","bleach","charcoal","battery","radio part","circuit board","light bulb","broken radio","hammer","saw","sewing kit","lighter","matches","pot","pan","wrench","scissors","needle","jeans","t-shirt","leather belt","backpack","knife","kitchen knife","hatchet","bat","nail bat","crowbar","frying club","screwdriver","spear","knife spear","pitchfork","Alley Scrapping","The Heavy End","Keen Edges","Point First","Sheds and Sundries","Patch Them Up","Close Quarters","Footwork","Wire and Solder","The Patient Stitch","One Pot Meals","Living Off Lots"}
+local WEIGHT = {["arm splint"]=0.3, cane=0.6, ["rotten food"]=0.2, ["canned beans"]=0.5, ["canned soup"]=0.5, ["crackers"]=0.2, ["dry rice"]=1, ["pasta"]=0.5, ["flour"]=1, ["sugar"]=0.5, ["salt"]=0.3, ["oats"]=0.8, ["peanut butter"]=0.5, ["jam"]=0.4, ["chocolate"]=0.1, ["jerky"]=0.2, ["apple"]=0.2, ["potato"]=0.2, ["onion"]=0.1, ["cooked rice"]=0.6, ["cooked pasta"]=0.6, ["porridge"]=0.6, ["stew"]=0.8, ["flatbread"]=0.3, ["baked potato"]=0.2, ["trail mix"]=0.3, ["water"]=1, ["dirty water"]=1, ["soda"]=0.4, ["juice"]=1, ["tea bag"]=0.01, ["coffee"]=0.2, ["hot tea"]=0.4, ["hot coffee"]=0.4, ["bandage"]=0.1, ["antibiotics"]=0.1, ["painkillers"]=0.05, ["disinfectant"]=0.3, ["sterile bandage"]=0.1, ["leg splint"]=0.4, ["rag"]=0.1, ["bedsheet"]=0.8, ["towel"]=0.4, ["thread"]=0.02, ["leather scrap"]=0.2, ["wood"]=2, ["plank"]=1.5, ["stick"]=0.3, ["scrap"]=1, ["pipe"]=1.5, ["wire"]=0.3, ["nails"]=0.2, ["duct tape"]=0.2, ["rope"]=0.8, ["glue"]=0.2, ["plastic bottle"]=0.05, ["tin can"]=0.05, ["paper"]=0.1, ["candle"]=0.2, ["bleach"]=1, ["charcoal"]=0.5, ["battery"]=0.4, ["radio part"]=1.2, ["circuit board"]=0.2, ["light bulb"]=0.1, ["broken radio"]=1, ["hammer"]=0.8, ["saw"]=0.7, ["sewing kit"]=0.2, ["lighter"]=0.05, ["matches"]=0.05, ["pot"]=1, ["pan"]=0.9, ["wrench"]=0.9, ["scissors"]=0.1, ["needle"]=0.01, ["jeans"]=0.6, ["t-shirt"]=0.2, ["leather belt"]=0.3, ["backpack"]=0.9, ["knife"]=0.3, ["kitchen knife"]=0.25, ["hatchet"]=0.9, ["bat"]=1.1, ["nail bat"]=1.3, ["crowbar"]=2, ["frying club"]=1.4, ["screwdriver"]=0.2, ["spear"]=1.8, ["knife spear"]=1.9, ["pitchfork"]=2.2}
+local ITEM_GLYPH = {["arm splint"]="&", cane="*", ["rotten food"]="%", ["canned beans"]="%", ["canned soup"]="%", ["crackers"]="%", ["dry rice"]="%", ["pasta"]="%", ["flour"]="%", ["sugar"]="%", ["salt"]="%", ["oats"]="%", ["peanut butter"]="%", ["jam"]="%", ["chocolate"]="%", ["jerky"]="%", ["apple"]="%", ["potato"]="%", ["onion"]="%", ["cooked rice"]="%", ["cooked pasta"]="%", ["porridge"]="%", ["stew"]="%", ["flatbread"]="%", ["baked potato"]="%", ["trail mix"]="%", ["water"]="!", ["dirty water"]="!", ["soda"]="!", ["juice"]="!", ["tea bag"]="*", ["coffee"]="*", ["hot tea"]="!", ["hot coffee"]="!", ["bandage"]="&", ["antibiotics"]="&", ["painkillers"]="&", ["disinfectant"]="&", ["sterile bandage"]="&", ["leg splint"]="&", ["rag"]="*", ["bedsheet"]="*", ["towel"]="*", ["thread"]="*", ["leather scrap"]="*", ["wood"]="*", ["plank"]="*", ["stick"]="*", ["scrap"]="*", ["pipe"]="*", ["wire"]="*", ["nails"]="*", ["duct tape"]="*", ["rope"]="*", ["glue"]="*", ["plastic bottle"]="*", ["tin can"]="*", ["paper"]="*", ["candle"]="*", ["bleach"]="*", ["charcoal"]="*", ["battery"]="$", ["radio part"]="$", ["circuit board"]="$", ["light bulb"]="$", ["broken radio"]="$", ["hammer"]="(", ["saw"]="(", ["sewing kit"]="(", ["lighter"]="(", ["matches"]="(", ["pot"]="(", ["pan"]="(", ["wrench"]="(", ["scissors"]="(", ["needle"]="(", ["jeans"]="[", ["t-shirt"]="[", ["leather belt"]="[", ["backpack"]="[", ["knife"]=")", ["kitchen knife"]=")", ["hatchet"]=")", ["bat"]=")", ["nail bat"]=")", ["crowbar"]=")", ["frying club"]=")", ["screwdriver"]=")", ["spear"]=")", ["knife spear"]=")", ["pitchfork"]=")"}
 local WEAPONS = {
 	["knife"]={damage=3, cost=70, draw=100, reach=1, kind="cutting", smash=2},
 	["kitchen knife"]={damage=3, cost=72, draw=100, reach=1, kind="cutting", smash=1},
@@ -50,7 +50,7 @@ for name, c in CLOTHES do
 	if not WEIGHT[name] then table.insert(ITEMS, name) end
 	WEIGHT[name], ITEM_GLYPH[name] = c.kg, "["
 end
-local FOOD = {["canned beans"]={30, 5}, ["canned soup"]={22, 18}, ["crackers"]={14, -4}, ["oats"]={10, 0}, ["peanut butter"]={25, -6}, ["jam"]={10, 0}, ["chocolate"]={9, 0}, ["jerky"]={18, -6}, ["apple"]={8, 6}, ["potato"]={6, 0}, ["onion"]={4, 2}, ["cooked rice"]={35, 0}, ["cooked pasta"]={35, 0}, ["porridge"]={32, 12}, ["stew"]={48, 20}, ["flatbread"]={22, 0}, ["baked potato"]={18, 0}, ["trail mix"]={28, -4}, ["water"]={0, 35}, ["dirty water"]={0, 30}, ["soda"]={4, 22}, ["juice"]={5, 30}, ["hot tea"]={0, 32}, ["hot coffee"]={0, 25}}
+local FOOD = {["rotten food"]={8, -5}, ["canned beans"]={30, 5}, ["canned soup"]={22, 18}, ["crackers"]={14, -4}, ["oats"]={10, 0}, ["peanut butter"]={25, -6}, ["jam"]={10, 0}, ["chocolate"]={9, 0}, ["jerky"]={18, -6}, ["apple"]={8, 6}, ["potato"]={6, 0}, ["onion"]={4, 2}, ["cooked rice"]={35, 0}, ["cooked pasta"]={35, 0}, ["porridge"]={32, 12}, ["stew"]={48, 20}, ["flatbread"]={22, 0}, ["baked potato"]={18, 0}, ["trail mix"]={28, -4}, ["water"]={0, 35}, ["dirty water"]={0, 30}, ["soda"]={4, 22}, ["juice"]={5, 30}, ["hot tea"]={0, 32}, ["hot coffee"]={0, 25}}
 local QUALITY = { -- which items can do which jobs
 	cut={"knife","kitchen knife","scissors","hatchet"}, hammer={"hammer","crowbar","wrench"}, saw={"saw","hatchet"},
 	sew={"sewing kit","needle"}, fire={"lighter","matches"}, cook={"pot","pan"}}
@@ -163,8 +163,24 @@ local function findPocket(item)
 	end
 	return best
 end
+local Life = {} -- shared table, to stay under the 200-local limit
+Life.PERISH = {apple=4, potato=8, onion=8, ["cooked rice"]=1.5, ["cooked pasta"]=1.5, porridge=1, stew=1.5, flatbread=3, ["baked potato"]=1.5} -- days
+Life.CONCEAL = {C=60, S=70, D=70, M=55, F=90, W=40} -- percent of you the furniture hides
+Life.MODES = { -- cost multiplier, stamina per step, noise radius
+	walk={1, 0.7, 6}, run={0.5, 4.9, 9}, crouch={2, 0.7, 3}, crawl={6, 0.7, 0}}
+function Life.mode() -- what you're actually doing: ruined legs can override your choice
+	local bad = (p.parts["left leg"] <= 0 and 1 or 0) + (p.parts["right leg"] <= 0 and 1 or 0)
+	if bad == 2 or (bad == 1 and p.wield ~= "cane") then return "crawl" end
+	if bad == 1 and p.mode == "run" then return "walk" end
+	return p.mode
+end
+function Life.cover(x, y) -- furniture you're ducked behind
+	local low = Life.mode() == "crouch" or Life.mode() == "crawl"
+	return low and math.max(math.abs(x-p.x), math.abs(y-p.y)) == 1 and (Life.CONCEAL[map[y][x]] or 0) > 30
+end
 local function add(item, n)
 	for _ = 1, n or 1 do
+		if Life.PERISH[item] and p.turn > Life.PERISH[item]*86400 then item = "rotten food" end -- anything left lying about has turned
 		local pk = findPocket(item)
 		if pk then table.insert(pk.items, item)
 		elseif not p.wield then p.wield = item
@@ -176,6 +192,10 @@ local function add(item, n)
 			continue
 		end
 		inv[item] = (inv[item] or 0) + 1
+		if Life.PERISH[item] then
+			p.rot[item] = p.rot[item] or {}
+			table.insert(p.rot[item], p.turn + Life.PERISH[item]*86400)
+		end
 	end
 end
 local function pocketOf(item)
@@ -197,6 +217,7 @@ local function remove(item, keep) -- keep: the item still exists, so whatever is
 	local pk, i = pocketOf(item)
 	if pk then table.remove(pk.items, i) elseif p.wield == item then p.wield = nil else return end
 	inv[item] -= 1
+	if p.rot[item] then table.remove(p.rot[item], 1) end
 	local packed = p.packed[item]
 	if not keep and packed and #packed > inv[item] then
 		for _, inside in table.remove(packed) do add(inside) end
@@ -211,7 +232,7 @@ local function zombieAt(x, y)
 	end
 	return nil
 end
-local function clock() return (8 + p.turn / 3600) % 24 end
+local function clock() return (p.start + p.turn / 3600) % 24 end
 local function night() local h = clock() return h >= 20 or h < 6 end
 
 local CELL, CELLS = 24, 30
@@ -254,7 +275,7 @@ local FURNITURE = { -- tile: {max items, chance each slot is filled, loot}
 	bar = {"S", 4, .65, {"soda","juice","water","jerky","chocolate","matches","lighter","rag"}},
 	office = {"D", 3, .55, {"paper","paper","battery","circuit board","duct tape","scissors","coffee","painkillers","broken radio"}},
 	armory = {"D", 3, .55, {"knife","bat","crowbar","bandage","battery","rope","leather belt","circuit board"}},
-	firegear = {"S", 4, .65, {"hatchet","crowbar","rope","bandage","splint","towel","pipe","water"}},
+	firegear = {"S", 4, .65, {"hatchet","crowbar","rope","bandage","leg splint","towel","pipe","water"}},
 	pews = {"C", 1, .25, {"paper","candle","matches","bedsheet","water"}},
 	desks = {"C", 2, .5, {"paper","paper","scissors","glue","chocolate","apple","backpack"}},
 	clothes = {"D", 4, .75, {"t-shirt","jeans","leather belt","backpack","towel","bedsheet","thread","sewing kit","needle"}},
@@ -270,7 +291,7 @@ local FURNITURE = { -- tile: {max items, chance each slot is filled, loot}
 	bathroom = {"M", 3, .65, {"bandage","painkillers","disinfectant","towel","bleach","scissors","antibiotics"}},
 	workbench = {"W", 4, .7, {"hammer","saw","wrench","screwdriver","nails","duct tape","wire","glue","scrap","pipe","rope","plank","hatchet","crowbar","broken radio"}},
 	shop_food = {"S", 5, .8, {"canned beans","canned soup","crackers","chocolate","jerky","soda","water","pasta","dry rice","trail mix","matches","battery"}},
-	meds = {"M", 5, .7, {"bandage","sterile bandage","antibiotics","painkillers","disinfectant","splint","water"}},
+	meds = {"M", 5, .7, {"arm splint","cane","bandage","sterile bandage","antibiotics","painkillers","disinfectant","leg splint","water"}},
 	tools = {"S", 5, .75, {"hammer","saw","wrench","screwdriver","nails","duct tape","wire","rope","pipe","plank","hatchet","crowbar","battery","light bulb","charcoal","pitchfork"}},
 	books = {"S", 3, .55, {"Alley Scrapping","The Heavy End","Keen Edges","Point First","Sheds and Sundries","Patch Them Up","Close Quarters","Footwork","Wire and Solder","The Patient Stitch","One Pot Meals","Living Off Lots","paper","paper","candle"}},
 	parts = {"W", 4, .7, {"circuit board","wire","battery","broken radio","scrap","duct tape","light bulb"}},
@@ -311,6 +332,7 @@ local BUILDINGS = { -- map letter, furniture found there
 	["mo"] = {"mo", {"dresser","dresser","dresser","bathroom","bathroom","kitchen"}},
 	["cb"] = {"cb", {"dresser","pantry","kitchen","workbench"}},
 	["bn"] = {"bn", {"farm","farm","farm","farm","workbench"}},
+	shelter = {"E", {"pantry","pantry","bathroom","dresser","dresser"}},
 	radio = {"R", {"parts","parts","parts","pantry"}},
 }
 
@@ -560,6 +582,8 @@ local function shell()
 end
 
 local function building(ox, oy, kind)
+	p.sites[kind] = p.sites[kind] or {}
+	table.insert(p.sites[kind], {ox, oy})
 	local def = BUILDINGS[kind]
 	local plan = PLANS[PLAN_FOR[kind]] or shell()
 	-- turn the entrance towards a neighbouring street
@@ -628,6 +652,7 @@ local function newGame()
 	p.skills = {}
 	p.stats, p.creating, p.row, p.name = {str=8, dex=8, int=8, per=8}, true, 1, "Survivor"
 	p.traits, p.job, p.tab = {}, 1, 1
+	p.scen, p.sites, p.start, p.stamina, p.fatigue, p.mode, p.rot, p.splint = 1, {}, 8, 100, 0, "walk", {}, {}
 	p.worn, p.stores, p.packed = {"t-shirt","jeans","sneakers"}, {}, {}
 	for i, garment in p.worn do p.stores[i] = makePockets(garment) end
 	for _, skill in {"melee","unarmed","bashing","cutting","piercing","dodging","first aid","fabrication","electronics","tailoring","cooking","survival"} do p.skills[skill] = {level=0, xp=0} end
@@ -668,7 +693,7 @@ local function newGame()
 			local i = cy*CELLS+cx
 			local city = isCity[(cy//10)*3 + cx//10] and cx%10 >= 1 and cx%10 <= 6 and cy%10 >= 1 and cy%10 <= 6
 			local beside = (cx > 0 and road[i-1]) or (cx < CELLS-1 and road[i+1]) or road[i-CELLS] or road[i+CELLS]
-			over_map[cy][cx] = road[i] and "r"..road[i] or city and "town" or (rng:NextNumber() < 0.65 and "F" or ".")
+			over_map[cy][cx] = road[i] and "r"..road[i] or city and "town" or (beside and rng:NextNumber() < 0.1) and "town" or (rng:NextNumber() < 0.65 and "F" or ".")
 		end
 	end
 	-- three radio stations, each in a different corner, never on a road
@@ -690,6 +715,13 @@ local function newGame()
 			local trees = terrain == "F" and 0.22 or 0.02
 			map[y][x] = edge and "#" or r < trees and "T" or r < trees+0.07 and "," or "."
 		end
+	end
+
+	-- a winding river down the gap west of the middle city; roads painted later bridge it
+	local seed = rng:NextNumber(0, 100)
+	for y = 2, size-1 do
+		local mid = math.floor(8.5*CELL + math.noise(y/60, seed) * 22)
+		for x = mid-4, mid+4 do map[y][x] = "~" end
 	end
 
 	-- streets are 11 wide: sidewalks at 7-8 and 16-17, asphalt 9-15, centre line 12
@@ -759,6 +791,8 @@ local function newGame()
 			end
 		end
 	end
+	building(18*CELL, 13*CELL, "shelter") -- just outside the middle city, never on a road
+	over_map[13][18] = "shelter"
 	add("canned beans", 2) add("water", 2) add("rag", 2)
 	msg("Find 3 radio parts, 2 batteries and 2 scrap, then craft the beacon.")
 	msg("Press m for the map. R marks a radio station once you get close.")
@@ -889,6 +923,8 @@ local function speed()
 	if p.thirst >= 60 then v -= 10 end
 	if p.thirst >= 85 then v -= 15 end
 	v -= math.floor(p.pain / 3)
+	if p.fatigue >= 60 then v -= 10 end
+	if p.fatigue >= 85 then v -= 10 end
 	if p.infection > 0 then v -= 10 end
 	v -= math.ceil(math.max(0, load_() - capacity()) * 3) -- overloaded
 	return math.max(25, v)
@@ -905,7 +941,7 @@ local function canSee(x0, y0, x1, y1)
 		local e2 = 2*err
 		if e2 >= dy then err += dy x += sx end
 		if e2 <= dx then err += dx y += sy end
-		if (x ~= x1 or y ~= y1) and OPAQUE[tile(x, y)] then return false end
+		if (x ~= x1 or y ~= y1) and (OPAQUE[tile(x, y)] or Life.cover(x, y)) then return false end
 	end
 	return true
 end
@@ -959,6 +995,15 @@ local function zombieStep(z) -- performs one action and returns its move cost
 	return 100
 end
 
+function Life.remove(item) -- take one out of a pocket or your hands
+	for _, store in p.stores do
+		for _, pk in store do
+			local i = table.find(pk.items, item)
+			if i then table.remove(pk.items, i) inv[item] -= 1 table.remove(p.rot[item], 1) return end
+		end
+	end
+	if p.wield == item then p.wield = nil inv[item] -= 1 table.remove(p.rot[item], 1) end
+end
 local function passSecond()
 	p.turn += 1
 	p.hunger = math.min(100, p.hunger + 100/172800 * (trait("Light Eater") and 0.7 or 1) * (trait("Big Appetite") and 1.5 or 1))
@@ -971,16 +1016,36 @@ local function passSecond()
 		p.bleed[part] = left > 1 and left - 1 or nil
 	end
 	if p.infection > 0 then p.infection += 100/86400 end
-	if p.hunger < 60 and p.thirst < 60 and not next(p.bleed) and p.turn % 300 == 0 then
-		for _, part in PARTS do p.parts[part] = math.min(100, p.parts[part]+1) end
+	for part, done in p.splint do
+		if p.turn >= done then
+			p.splint[part], p.parts[part] = nil, 25
+			msg("Your "..part.." has knit enough to use.")
+		end
 	end
-	for _, z in zombies do
+	p.stamina = math.min(100, p.stamina + ((p.hunger >= 60 or p.thirst >= 60 or p.fatigue >= 60) and 0.4 or 1))
+	if p.sleeping then p.fatigue = math.max(0, p.fatigue - 100/25200)
+	else p.fatigue = math.min(100, p.fatigue + 100/57600) end
+	if p.turn % 3600 == 0 then
+		for item, dates in p.rot do
+			while dates[1] and dates[1] <= p.turn and (inv[item] or 0) > 0 do
+				Life.remove(item)
+				add("rotten food")
+				msg("Your "..item.." has gone bad.")
+			end
+		end
+	end
+	if p.hunger < 60 and p.thirst < 60 and not next(p.bleed) and p.turn % 300 == 0 then
+		for _, part in PARTS do
+			if p.parts[part] > 0 then p.parts[part] = math.min(100, p.parts[part]+1) end
+		end
+	end
+	for _, z in p.sleeping or zombies do -- asleep, only the ones nearby are tracked
 		if math.abs(z.x-p.x) > 65 or math.abs(z.y-p.y) > 65 then continue end
 		z.moves += z.speed
 		while z.moves > 0 do z.moves -= zombieStep(z) end
 		z.alert = math.max(0, z.alert - 1)
 	end
-	if p.turn % (night() and 45 or 120) == 0 then spawn(14) end
+	if not p.sleeping and p.turn % (night() and 45 or 120) == 0 then spawn(14) end
 	if p.parts.head <= 0 or p.parts.torso <= 0 or p.infection >= 100 then
 		over = true
 		msg("YOU DIED after "..p.turn.." seconds. Press Q (shift+q).")
@@ -1017,6 +1082,8 @@ local function attack(z, i)
 	dmg += math.floor(level(skill) * 0.8 + level("melee") * 0.4 + (p.stats.str - 8) * 0.75)
 	practice(skill, 8)
 	practice("melee", 4)
+	if p.stamina < 25 then dmg = math.max(1, dmg - 2) end
+	p.stamina = math.max(0, p.stamina - (w and w.cost or 60)/20)
 	z.hp -= dmg
 	z.alert, z.tx, z.ty = 30, p.x, p.y
 	dmg = math.max(1, math.floor(dmg / limbFactor("arm")))
@@ -1084,6 +1151,7 @@ local function smashTile(x, y)
 	local w = WEAPONS[p.wield]
 	spend(math.floor((w and w.cost or 100) * 0.8 * limbFactor("arm")))
 	if over then return end
+	p.stamina = math.max(0, p.stamina - 6)
 	local power = (p.stats.str + (w and w.smash or 0)) / limbFactor("arm")
 	local broke = power >= rng:NextNumber(b[1], b[2])
 	local hopeless = not broke and power <= b[1]
@@ -1128,6 +1196,7 @@ local function aim() p.aim = true msg("Smash where? Press a direction.") end
 
 local function move(dx, dy)
 	if p.aim then p.aim = nil smash(dx, dy) return end
+	if p.exam then p.exam = nil Life.examine(dx, dy) return end
 	local nx, ny = p.x+dx, p.y+dy
 	local z, i = zombieAt(nx, ny)
 	local t = tile(nx, ny)
@@ -1144,10 +1213,7 @@ local function move(dx, dy)
 			loot[k] = {}
 		end)
 	elseif t == "T" then
-		for _, o in zombies do
-			if math.abs(o.x-p.x)+math.abs(o.y-p.y) < 14 then o.alert, o.tx, o.ty = 60, p.x, p.y end
-		end
-		start(12000, function() map[ny][nx] = "." add("wood", 2) msg("The tree falls. +2 wood") end)
+		msg("A tree is in the way. Press e to examine it.")
 	elseif t == "~" then
 		if spend(300) then add("dirty water") msg("You fill a bottle.") end
 	elseif MOVE_COST[t] then
@@ -1155,7 +1221,19 @@ local function move(dx, dy)
 		play(STEP_SOUND[t] or "step_road")
 		if t == "f" and rng:NextNumber() < 0.3 then hurt(randomPart(), 4) msg("Broken glass cuts you.") end
 		local diagonal = (dx ~= 0 and dy ~= 0) and math.sqrt(2) or 1
-		spend(math.floor(MOVE_COST[t] * limbFactor("leg") * diagonal * gearMoveFactor()))
+		local how = Life.mode()
+		if how == "run" and p.stamina < 5 then
+			p.mode, how = "walk", "walk"
+			msg("Too winded to keep running.")
+		end
+		local m = Life.MODES[how]
+		p.stamina = math.max(0, p.stamina - m[2])
+		for _, z in zombies do -- footsteps
+			if m[3] > 0 and math.max(math.abs(z.x-p.x), math.abs(z.y-p.y)) <= m[3] then
+				z.alert, z.tx, z.ty = math.max(z.alert, 15), p.x, p.y
+			end
+		end
+		spend(math.floor(MOVE_COST[t] * limbFactor("leg") * diagonal * gearMoveFactor() * m[1]))
 	end
 end
 
@@ -1325,7 +1403,7 @@ local function apply()
 				start(1000, function()
 					remove("bandage")
 					p.bleed[part] = nil
-					p.parts[part] = math.min(100, p.parts[part] + 20 + 4*level("first aid"))
+					if p.parts[part] > 0 then p.parts[part] = math.min(100, p.parts[part] + 20 + 4*level("first aid")) end
 					practice("first aid", 30)
 					msg("You bandage your "..part..".")
 				end)
@@ -1334,6 +1412,19 @@ local function apply()
 	end
 	if has("painkillers") then
 		table.insert(options, {"Take painkillers", function() p.menu = nil remove("painkillers") p.pain = math.max(0, p.pain-40) msg("The pain dulls.") spend(200) end})
+	end
+	for _, part in {"left arm","right arm","left leg","right leg"} do
+		local kind = string.find(part, "arm") and "arm splint" or "leg splint"
+		if p.parts[part] <= 0 and not p.splint[part] and has(kind) then
+			table.insert(options, {"Splint "..part, function()
+				p.menu = nil
+				start(3000, function()
+					remove(kind)
+					p.splint[part] = p.turn + 3*86400
+					msg("You splint your "..part..". It needs three days.")
+				end)
+			end})
+		end
 	end
 	if has("antibiotics") then
 		table.insert(options, {"Take antibiotics", function() p.menu = nil remove("antibiotics") p.infection = 0 msg("You take antibiotics.") spend(200) end})
@@ -1353,7 +1444,9 @@ local RECIPES = {
 	{"bandage", 1, "Medical", 0, 60, {}, {{2, "rag"}}},
 	{"sterile bandage", 1, "Medical", 1, 300, {"fire", "cook"}, {{1, "bandage"}, {1, "water"}}},
 	{"disinfectant", 1, "Medical", 2, 300, {}, {{1, "bleach"}, {2, "water"}}},
-	{"splint", 1, "Medical", 1, 300, {}, {{2, "stick", "plank"}, {2, "rag", "rope", "duct tape"}}},
+	{"leg splint", 1, "Medical", 1, 300, {}, {{2, "stick", "plank"}, {2, "rag", "rope", "duct tape"}}},
+	{"arm splint", 1, "Medical", 1, 300, {}, {{2, "stick", "plank"}, {2, "rag", "rope", "duct tape"}}},
+	{"cane", 1, "Gear", 0, 600, {"cut"}, {{2, "stick", "plank"}}},
 	{"water", 1, "Food", 0, 300, {"fire", "cook"}, {{1, "dirty water"}, {1, "wood", "stick", "charcoal"}}},
 	{"cooked rice", 2, "Food", 0, 900, {"fire", "cook"}, {{1, "dry rice"}, {1, "water"}}},
 	{"cooked pasta", 2, "Food", 0, 600, {"fire", "cook"}, {{1, "pasta"}, {1, "water"}}},
@@ -1403,7 +1496,7 @@ local function pickPart(part) -- first alternative you carry enough of
 	return nil
 end
 local RECIPE_SKILL = {thread="tailoring", rag="tailoring", ["leather scrap"]="tailoring", backpack="tailoring",
-	bandage="first aid", ["sterile bandage"]="first aid", disinfectant="first aid", splint="first aid",
+	bandage="first aid", ["sterile bandage"]="first aid", disinfectant="first aid", ["leg splint"]="first aid", ["arm splint"]="first aid", cane="survival",
 	wire="electronics", ["circuit board"]="electronics", battery="electronics", ["radio part"]="electronics", beacon="electronics",
 	charcoal="survival", candle="survival", rope="survival", spear="survival"}
 local function skillFor(r)
@@ -1516,6 +1609,56 @@ local function closeDoors()
 	if closed then msg("You close the door.") spend(100) else msg("No door you can close.") end
 end
 
+function Life.set(mode)
+	p.mode, p.menu = mode, nil
+	msg(Life.mode() ~= mode and "Your legs won't allow it; you stay down." or "Movement: "..mode..".")
+end
+function Life.run() Life.set(p.mode == "run" and "walk" or "run") end
+function Life.menu()
+	p.menu = {title="Movement mode", options={
+		{"walk", function() Life.set("walk") end},
+		{"crouch (2x slower, half noise, hide behind furniture)", function() Life.set("crouch") end},
+		{"crawl (6x slower, silent, hide)", function() Life.set("crawl") end},
+		{"run (2x faster, tiring and loud)", function() Life.set("run") end},
+	}}
+end
+function Life.sleep()
+	if p.fatigue < 25 then msg("You aren't tired enough to sleep.") return end
+	if danger() then msg("Not with a zombie that close.") return end
+	p.sleeping = {}
+	for _, z in zombies do
+		if math.abs(z.x-p.x) <= 20 and math.abs(z.y-p.y) <= 20 then table.insert(p.sleeping, z) end
+	end
+	p.hurt = false
+	local from = p.turn
+	while p.fatigue > 0 and not over do
+		passSecond()
+		if p.hurt or (p.turn % 10 == 0 and danger()) then msg("Something wakes you!") break end
+		if p.thirst >= 100 or p.hunger >= 100 then msg("Your body wakes you, desperate.") break end
+	end
+	p.sleeping, p.stamina = nil, 100
+	msg(string.format("You slept %.1f hours.", (p.turn - from)/3600))
+end
+
+function Life.aimExamine() p.exam = true msg("Examine what? Press a direction.") end
+function Life.examine(dx, dy)
+	local x, y = p.x+dx, p.y+dy
+	if tile(x, y) ~= "T" then msg("Nothing there to do anything with yet.") return end
+	if not (has("hatchet") or has("saw")) then msg("A sturdy tree. You need a hatchet or a saw to cut it down.") return end
+	openMenu("Start chopping this tree?", {
+		{"Yes", function()
+			p.menu = nil
+			for _, z in zombies do -- chopping is loud
+				if math.abs(z.x-p.x)+math.abs(z.y-p.y) < 14 then z.alert, z.tx, z.ty = 60, p.x, p.y end
+			end
+			start(12000, function()
+				map[y][x] = "." add("wood", 2) msg("The tree falls. +2 wood")
+			end)
+		end},
+		{"No", function() p.menu = nil end},
+	})
+end
+
 local function waitTurn() spend(math.max(1, speed() + p.moves)) end
 local function waitLong() start(600 * speed(), function() msg("Ten minutes pass.") end) end
 
@@ -1617,6 +1760,8 @@ ICONS["mo"] = {rgb(97,56,28),"................","................","..XXXXXXXXXX
 ICONS["cb"] = {rgb(97,56,28),"................","................",".............XX.","...XXXXXXXXXX.X.","...XXXXXXXXXXXX.","..XXXXX..XXXXXX.","..XXXX.XX.XXXXX.","......XXXX....X.","...XXXXXXXXXX.X.","...XXXXXXXXXX.X.","...X..X..X..X.X.",".X.X..X..X..X.X.",".X.XXXX..XXXX.X.","................","................","................"}
 ICONS["bn"] = {rgb(97,56,28),"................",".......XXX......","......X...X.....",".....X.XXX.X....","....X.XXXXX.X...","...X.XX...XX.X..","...X.XX...XX.X..","..X.XXX...XXX.X.","...XXXXXXXXXXX..","..XXX.......XXX.","..XXX.XX.XX.XXX.","..XXX.XX.XX.XXX.","..XXX.XX.XX.XXX.","..XXX.XX.XX.XXX.","................","................"}
 
+ICONS.shelter = {rgb(140,230,200), table.unpack(SHOP)}
+
 local mapBox = make("Frame", root, 0, 0, 1, 1, {Visible=false, ZIndex=4, BackgroundColor3=rgb(0,0,0), Active=true})
 local board = make("Frame", mapBox, 0.005, 0.01, 0.73, 0.98, {ZIndex=4, BackgroundTransparency=1})
 local info = make("TextLabel", mapBox, 0.75, 0.02, 0.24, 0.5, {ZIndex=4, TextXAlignment=Enum.TextXAlignment.Left, TextYAlignment=Enum.TextYAlignment.Top})
@@ -1644,7 +1789,7 @@ end
 drawIcon({frame = marker}, "@")
 local youMark = make("TextLabel", board, 0, 0, 1/MW, 1/MH, {ZIndex=7, BackgroundTransparency=1, Text="@"})
 
-local NAMES = {H="house", S="grocery store", P="pharmacy", W="hardware store", R="radio station", F="forest", ["."]="field", gs="gas station", rs="restaurant", br="bar", cl="clinic", ch="church", pd="police station", fd="fire station", sc="school", of="office", cs="clothing store", lq="liquor store", ga="garage", wh="warehouse", bk="bank", po="post office", mo="motel", cb="cabin", bn="barn", ["?"]="unexplored", L="library", B="bookstore"}
+local NAMES = {H="house", S="grocery store", P="pharmacy", W="hardware store", R="radio station", F="forest", ["."]="field", gs="gas station", rs="restaurant", br="bar", cl="clinic", ch="church", pd="police station", fd="fire station", sc="school", of="office", cs="clothing store", lq="liquor store", ga="garage", wh="warehouse", bk="bank", po="post office", mo="motel", cb="cabin", bn="barn", shelter="evacuation shelter", ["?"]="unexplored", L="library", B="bookstore"}
 local function overview()
 	local pcx, pcy = (p.x-1)//CELL, (p.y-1)//CELL
 	for cy = math.max(0,pcy-2), math.min(CELLS-1,pcy+2) do
@@ -1680,7 +1825,7 @@ do
 CLOSED = {C=true, D=true, M=true, F=true} -- contents hidden unless you stand next to them
 local INFO = { -- name, description
 	["."]={"grass", "Patchy, overgrown lawn."}, [","]={"tall brush", "Waist-high weeds that drag at your legs."},
-	["T"]={"tree", "A sturdy tree. Walk into it to chop it."}, ["~"]={"water", "Murky standing water. Walk into it to fill a bottle."},
+	["T"]={"tree", "A sturdy tree. Examine it (e) with a hatchet or saw to chop it."}, ["~"]={"water", "Murky standing water. Walk into it to fill a bottle."},
 	[":"]={"sidewalk", "Cracked concrete."}, ["a"]={"road", "Weathered asphalt."}, ["y"]={"road", "Asphalt with a painted centre line."},
 	["_"]={"floor", "Scuffed floorboards."}, ["#"]={"wall", "A solid wall."}, ["o"]={"window", "Glass you can see through. Smash it with s."},
 	["f"]={"broken window", "A frame still edged with glass. Climbing through may cut you."}, ["O"]={"empty window frame", "Cleared of glass."},
@@ -1907,6 +2052,46 @@ end
 
 local Maker = {} -- the creation screen keeps its locals in its own block (Luau allows 200 per scope)
 do
+local SCENARIOS = { -- name, building to start in, description
+	{"Evacuee", "shelter", "You reached the evacuation shelter. Nobody else did. A few supplies, and quiet."},
+	{"Holed Up", "house", "You barricaded a house and stocked what you could."},
+	{"Patient", "cl", "You wake in a clinic, hurt and sore, with no idea how long it has been."},
+	{"Off the Grid", "cb", "A cabin in the woods, far from the streets and from help."},
+	{"Night Out", "br", "Closing time went very wrong. It's late, dark, and you're in the middle of town."},
+}
+local function begin_(scen)
+	local list = p.sites[scen[2]] or p.sites.house
+	local site = list[rng:NextInteger(1, #list)]
+	local spots = {}
+	for y = site[2]+4, site[2]+21 do
+		for x = site[1]+4, site[1]+21 do
+			if map[y][x] == "_" then table.insert(spots, {x, y}) end
+		end
+	end
+	if #spots > 0 then
+		local spot = spots[rng:NextInteger(1, #spots)]
+		p.x, p.y = spot[1], spot[2]
+	end
+	if scen[1] == "Holed Up" then
+		for _, item in {"canned beans","canned soup","crackers","water","water","matches","bandage"} do add(item) end
+		for _, spot in spots do
+			if rng:NextNumber() < 0.05 then
+				local k = spot[2]*SIZE + spot[1]
+				loot[k] = loot[k] or {}
+				table.insert(loot[k], ({"water","canned soup","plank","nails"})[rng:NextInteger(1,4)])
+			end
+		end
+	elseif scen[1] == "Patient" then
+		p.parts.torso, p.parts["left leg"], p.pain, p.thirst = 60, 70, 30, 40
+	elseif scen[1] == "Night Out" then
+		p.start, p.fatigue = 23, 45
+	end
+	local keep = scen[1] == "Night Out" and 7 or 16
+	for i = #zombies, 1, -1 do
+		if math.max(math.abs(zombies[i].x-p.x), math.abs(zombies[i].y-p.y)) < keep then table.remove(zombies, i) end
+	end
+end
+
 local function points()
 	local used = p.job and JOBS[p.job][2] or 0
 	for _, v in p.stats do used += v + math.max(0, v - 12) end -- above 12 costs double
@@ -1933,7 +2118,7 @@ nameBox.FocusLost:Connect(function()
 	p.name = nameBox.Text ~= "" and string.sub(nameBox.Text, 1, 24) or "Survivor"
 end)
 local pointsLabel = makerPart("TextLabel", 0.2, 0.16, 0.6, 0.05)
-local function entries() return p.tab == 1 and 4 or p.tab == 2 and #TRAITS or #JOBS end
+local function entries() return p.tab == 1 and 4 or p.tab == 2 and #TRAITS or p.tab == 3 and #JOBS or #SCENARIOS end
 local function change(n, by)
 	if p.tab == 1 then
 		local id = STATS[n][1]
@@ -1944,6 +2129,8 @@ local function change(n, by)
 		local t = TRAITS[n]
 		p.traits[t[1]] = not trait(t[1]) or nil
 		if points() < 0 or traitTotal(1) > 12 or traitTotal(-1) > 12 then p.traits[t[1]] = not trait(t[1]) or nil end
+	elseif p.tab == 4 then
+		p.scen = n
 	else
 		local old = p.job
 		p.job = n
@@ -1951,8 +2138,8 @@ local function change(n, by)
 	end
 	p.row = n
 end
-for i, name in {"Stats", "Traits", "Profession"} do
-	local b = makerPart("TextButton", 0.2 + (i-1)*0.205, 0.095, 0.19, 0.05, name)
+for i, name in {"Stats", "Traits", "Profession", "Scenario"} do
+	local b = makerPart("TextButton", 0.2 + (i-1)*0.152, 0.095, 0.144, 0.05, name)
 	b.Activated:Connect(function() p.tab, p.row = i, 1 render() end)
 end
 local makerRows = {}
@@ -1980,6 +2167,7 @@ local function startRun()
 	end
 	for skill, lv in job[3] do p.skills[skill].level = lv end
 	for _, item in job[4] do add(item) end
+	begin_(SCENARIOS[p.scen])
 	msg(p.name..", "..string.lower(job[1])..", wakes up.")
 end
 begin.Activated:Connect(function() startRun() render() end)
@@ -1999,6 +2187,9 @@ local function drawMaker()
 			local t = TRAITS[n]
 			on = trait(t[1])
 			row.Text = (on and "[x] " or "[ ] ")..t[1].."  ("..(t[2] > 0 and "costs "..t[2] or "gives "..-t[2])..")"
+		elseif p.tab == 4 then
+			on = n == p.scen
+			row.Text = (on and "(o) " or "( ) ")..SCENARIOS[n][1]
 		else
 			on = n == p.job
 			row.Text = (on and "(o) " or "( ) ")..JOBS[n][1].."  (costs "..JOBS[n][2]..")"
@@ -2008,6 +2199,7 @@ local function drawMaker()
 	end
 	if p.tab == 1 then aboutRow.Text = STATS[p.row][3]
 	elseif p.tab == 2 then aboutRow.Text = TRAITS[p.row][3]
+	elseif p.tab == 4 then aboutRow.Text = SCENARIOS[p.row][3]
 	else
 		local job, parts = JOBS[p.row], {}
 		for skill, lv in job[3] do table.insert(parts, skill.." "..lv) end
@@ -2081,6 +2273,7 @@ function render()
 		need(p.hunger, {"Fed", "Peckish", "Hungry", "Starving"}).."   "..need(p.thirst, {"Slaked", "Dry", "Thirsty", "Parched"}),
 		p.pain > 0 and need(p.pain, {"Sore", "Hurting", "Agony", "Blinding pain"}) or "No pain",
 		(next(p.bleed) and paint("#ff5555", "BLEEDING ") or "")..(p.infection > 0 and paint("#c070ff", "INFECTED "..math.floor(p.infection).."%") or ""),
+		"Stamina "..paint(shade(p.stamina), math.floor(p.stamina))..(Life.mode() ~= "walk" and "  "..string.upper(Life.mode()) or "").."   "..(p.fatigue >= 85 and paint("#ff5555","Exhausted") or p.fatigue >= 60 and paint("#e8d44d","Tired") or "Rested"),
 		"Speed "..paint(shade(speed()), speed()).."   Last move "..p.last,
 		string.format("%s %02d:%02d:%02d", night() and paint("#7799ff", "Night") or paint("#ffdd66", "Day"), clock()//1, (p.turn//60)%60, p.turn%60),
 		"",
@@ -2218,6 +2411,9 @@ local toggle = make("TextButton", root, 0.69, 0.94, 0.028, 0.05, {Text="?", ZInd
 toggle.Activated:Connect(function()
 	for _, b in touch do b.Visible = not b.Visible end
 end)
+button("move \"", 0.65, 0.01, 0.038, 0.06, function() act(Life.menu) end)
+button("sleep $", 0.005, 0.08, 0.1, 0.06, function() act(Life.sleep) end)
+button("examine e", 0.11, 0.08, 0.11, 0.06, function() act(Life.aimExamine) end)
 button("+", 0.005, 0.01, 0.04, 0.06, function() zoomBy(-1) end)
 button("-", 0.05, 0.01, 0.04, 0.06, function() zoomBy(1) end)
 for i, d in PAD do
@@ -2247,8 +2443,8 @@ local function onKey(code)
 		if code == K.Return then Maker.start()
 		elseif code == K.Up or code == K.K then p.row = (p.row - 2) % Maker.entries() + 1
 		elseif code == K.Down or code == K.J then p.row = p.row % Maker.entries() + 1
-		elseif code == K.Period then p.tab, p.row = p.tab % 3 + 1, 1
-		elseif code == K.Comma then p.tab, p.row = (p.tab - 2) % 3 + 1, 1
+		elseif code == K.Period then p.tab, p.row = p.tab % 4 + 1, 1
+		elseif code == K.Comma then p.tab, p.row = (p.tab - 2) % 4 + 1, 1
 		elseif code == K.Left or code == K.H then Maker.change(p.row, -1)
 		elseif code == K.Right or code == K.L then Maker.change(p.row, 1) end
 		render()
@@ -2279,7 +2475,7 @@ local function onKey(code)
 		elseif code == K.M or code == K.Space then toggleMap() render() end
 		return
 	end
-	if p.aim and not d then p.aim = nil msg("Never mind.") end
+	if (p.aim or p.exam) and not d then p.aim, p.exam = nil, nil msg("Never mind.") end
 	if p.look then
 		if d then
 			local n = shift and 5 or 1
@@ -2297,19 +2493,21 @@ local function onKey(code)
 	elseif code == K.BackSlash and shift then fn = waitLong
 	elseif code == K.Seven and shift then fn = craftMenu
 	elseif code == K.R and shift then fn = function() itemMenu("Read what?", isBook, read) end
+	elseif code == K.Four and shift then fn = Life.sleep
+	elseif code == K.Quote and shift then fn = Life.menu
 	elseif code == K.Two and shift then fn = skillMenu
 	elseif code == K.W and shift then fn = wearMenu
 	elseif code == K.T and shift then fn = takeOffMenu
 	elseif code == K.E and shift then fn = COMMANDS[5][2]
 	elseif code == K.I then fn = inventory -- shift+i gets past Studio's own shortcut
 	elseif not shift then
-		local plain = {[K.I]=inventory, [K.G]=pickUp, [K.W]=wieldMenu, [K.D]=COMMANDS[4][2], [K.A]=apply, [K.C]=closeDoors, [K.F]=reach, [K.M]=toggleMap, [K.S]=aim}
+		local plain = {[K.I]=inventory, [K.G]=pickUp, [K.W]=wieldMenu, [K.D]=COMMANDS[4][2], [K.A]=apply, [K.C]=closeDoors, [K.F]=reach, [K.M]=toggleMap, [K.V]=Life.run, [K.E]=Life.aimExamine, [K.S]=aim}
 		fn = plain[code]
 	end
 	if fn then act(fn) end
 end
 
-local codes = {K.Comma,K.Return,K.Semicolon,K.One,K.Four,K.Eight,K.X,K.O,K.P,K.Q,K.T,K.Two,K.S,K.Z,K.Zero,K.A,K.B,K.C,K.D,K.E,K.F,K.G,K.H,K.I,K.J,K.K,K.L,K.M,K.N,K.R,K.U,K.W,K.Y,K.Space,K.Period,K.BackSlash,K.Seven,
+local codes = {K.Quote,K.V,K.Comma,K.Return,K.Semicolon,K.One,K.Four,K.Eight,K.X,K.O,K.P,K.Q,K.T,K.Two,K.S,K.Z,K.Zero,K.A,K.B,K.C,K.D,K.E,K.F,K.G,K.H,K.I,K.J,K.K,K.L,K.M,K.N,K.R,K.U,K.W,K.Y,K.Space,K.Period,K.BackSlash,K.Seven,
 	K.Up,K.Down,K.Left,K.Right,K.KeypadOne,K.KeypadTwo,K.KeypadThree,K.KeypadFour,K.KeypadFive,K.KeypadSix,K.KeypadSeven,K.KeypadEight,K.KeypadNine}
 CAS:BindActionAtPriority("RotfieldKeys", function(_, state, input)
 	if UIS:GetFocusedTextBox() then return Enum.ContextActionResult.Pass end
