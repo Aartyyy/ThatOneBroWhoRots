@@ -8,6 +8,7 @@ html,body{margin:0;height:100%;background:#101012;overflow:hidden}
 #app *{position:absolute;box-sizing:border-box}
 #app div{background:#101012}
 #app .t{display:flex;align-items:center;justify-content:center;white-space:pre;overflow:hidden;line-height:1.15;color:#e1e1d7}
+#app .t span,#app .t b,#app .t i{position:static}
 #app .ScreenGui{inset:0}
 #app .TextButton{cursor:pointer}
 #app .TextButton:hover{filter:brightness(1.3)}
@@ -19,7 +20,7 @@ html,body{margin:0;height:100%;background:#101012;overflow:hidden}
 <!-- The Roblox stand-in. The game itself is read from the .lua file and never edited. -->
 <script type="text/plain" id="stand-in">
 do
-local els, handlers = {}, {}
+local els, handlers, kids = {}, {}, {}
 local function signal(connect) return {Connect = function(_, fn) connect(fn) end} end
 local C = {}
 C.__index = C
@@ -44,7 +45,9 @@ local function wrap(class, id)
   local helper = class == "UIStroke" or class == "UITextSizeConstraint"
   local methods = {
     IsA = function(_, c) return c == class end,
-    ClearAllChildren = function() H_clear(id) end,
+    ClearAllChildren = function() kids[id] = {} H_clear(id) end,
+    GetChildren = function() return table.clone(kids[id] or {}) end,
+    GetPropertyChangedSignal = function() return signal(function() end) end,
     CaptureFocus = function() H_focus(id) end,
     Activated = signal(function(fn) events.click = fn H_listen(id) end),
     FocusLost = signal(function(fn) events.blur = fn H_listen(id) end)}
@@ -55,7 +58,7 @@ local function wrap(class, id)
       if k == "AbsolutePosition" then return {X = H_rect(id, "left"), Y = H_rect(id, "top")} end
       if k == "AbsoluteSize" then return {X = H_rect(id, "width"), Y = H_rect(id, "height")} end
       return methods[k] or props[k] end,
-    __newindex = function(_, k, v)
+    __newindex = function(self, k, v)
       if helper then
         props[k] = v
         local to = props.Parent and props.Parent._id
@@ -66,7 +69,7 @@ local function wrap(class, id)
       if not id then props[k] = v return end
       if k == "Position" or k == "Size" then H_set(id, k, v.x, v.y) return end
       local a = v
-      if k == "Parent" then props[k] = v if v then H_set(id, k, v._id) end return end
+      if k == "Parent" then props[k] = v if v then kids[v._id] = kids[v._id] or {} table.insert(kids[v._id], self) H_set(id, k, v._id) end return end
       if k == "TextColor3" or k == "BackgroundColor3" then a = css(v)
       elseif k == "TextXAlignment" or k == "TextYAlignment" then a = v.Name end
       if type(a) == "table" then props[k] = v return end
@@ -101,7 +104,7 @@ H_register(function(kind, a, b)
     shift = b
     local code = Enum.KeyCode[a]
     if binding then binding(nil, Enum.UserInputState.Begin, {KeyCode = code}) end
-    if began then began({KeyCode = code}) end
+    if began then began({KeyCode = code, UserInputType = Enum.UserInputType.Keyboard}) end
   elseif kind == "mouse" and moved then
     moved({UserInputType = Enum.UserInputType.MouseMovement, Position = {X = a, Y = b}})
   elseif kind == "defer" then handlers[a]()
@@ -111,7 +114,7 @@ end
 </script>
 
 <script type="module">
-const GAME='Rotfield_client.lua';
+const GAME='Rotfield_client.lua'; // the same file Roblox uses
 const APP_ID='1588099534154760294';
 const inDiscord=location.hostname.endsWith('.discordsays.com');
 const note=document.getElementById('note'), root=document.getElementById('app');
@@ -119,10 +122,14 @@ const els=[root], texts=new Set(), audio={};
 const say=m=>{note.textContent=m};
 let dispatch, queue=Promise.resolve(), due=false, ac;
 // one event at a time, so the game never runs two at once
+const draw=e=>{const t=e.raw??'';if(!e.dataset.rich){e.textContent=t;return}
+ // escape everything, then allow back only the few tags the game uses
+ const h=t.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/&lt;font color="(#[0-9a-fA-F]{6})">/g,'<span style="color:$1">').replace(/&lt;\/font>/g,'</span>').replace(/&lt;(\/?)b>/g,'<$1b>');
+ e.innerHTML='<span>'+h+'</span>'};
 const send=(...a)=>{if(dispatch)queue=queue.then(()=>dispatch(...a)).then(fit).catch(e=>say('Game error: '+(e.message||e)))};
 
 function fit(){if(due)return;due=true;requestAnimationFrame(()=>{due=false;const out=[],capped=[];
- for(const e of texts){const w=e.clientWidth,h=e.clientHeight,t=e.textContent;if(!w||!t)continue;
+ for(const e of texts){const w=e.clientWidth,h=e.clientHeight,t=e.textContent;if(!w||!t||e.dataset.fixed)continue;
   if(e.dataset.max){capped.push(e);continue}
   const l=t.split('\n'),n=Math.max(...l.map(x=>x.length));out.push([e,Math.floor(Math.min(100,h/(l.length*1.18),w/(n*.61)))+'px'])}
  for(const [e,f] of out)if(e.style.fontSize!=f)e.style.fontSize=f;
@@ -146,14 +153,17 @@ const globals={
   if(k=='Position'){s.left=a*100+'%';s.top=b*100+'%'}
   else if(k=='Size'){s.width=a*100+'%';s.height=b*100+'%'}
   else if(k=='Parent')els[a].appendChild(e);
-  else if(k=='Text'){if(e.tagName=='INPUT')e.value=a;else e.textContent=a}
+  else if(k=='Text'){if(e.tagName=='INPUT')e.value=a;else{e.raw=String(a);draw(e)}}
+  else if(k=='RichText'){if(a)e.dataset.rich=1;else delete e.dataset.rich;draw(e)}
+  else if(k=='TextScaled'){if(a)delete e.dataset.fixed;else e.dataset.fixed=1}
+  else if(k=='TextSize')s.fontSize=a+'px';
   else if(k=='TextColor3')s.color=a;
   else if(k=='BackgroundColor3')s.background=a;
   else if(k=='BackgroundTransparency'){if(a==1)s.background='transparent'}
   else if(k=='Visible')s.display=a?'':'none';
   else if(k=='ZIndex')s.zIndex=a;
   else if(k=='TextXAlignment')s.justifyContent=a=='Left'?'flex-start':'center';
-  else if(k=='TextYAlignment')s.alignItems=a=='Top'?'flex-start':'center';
+  else if(k=='TextYAlignment')s.alignItems=a=='Top'?'flex-start':a=='Bottom'?'flex-end':'center';
   else if(k=='TextWrapped')s.whiteSpace=a?'pre-wrap':'pre';
   else if(k=='PlaceholderText')e.placeholder=a;
   else if(k=='stroke')s.boxShadow='inset 0 0 0 '+b+'px '+a;
@@ -167,7 +177,7 @@ const globals={
   catch(e){delete audio[u];console.warn('Sound failed',u,e)}}
 };
 
-const KEYS={Space:'Space',Period:'Period',Backslash:'BackSlash',ArrowUp:'Up',ArrowDown:'Down',ArrowLeft:'Left',ArrowRight:'Right',ShiftLeft:'LeftShift',ShiftRight:'RightShift'};
+const KEYS={Space:'Space',Period:'Period',Comma:'Comma',Semicolon:'Semicolon',Enter:'Return',NumpadEnter:'Return',Backslash:'BackSlash',ArrowUp:'Up',ArrowDown:'Down',ArrowLeft:'Left',ArrowRight:'Right',ShiftLeft:'LeftShift',ShiftRight:'RightShift'};
 'Zero One Two Three Four Five Six Seven Eight Nine'.split(' ').forEach((n,i)=>{KEYS['Digit'+i]=n;KEYS['Numpad'+i]='Keypad'+n});
 addEventListener('keydown',e=>{if(document.activeElement.tagName=='INPUT'||e.ctrlKey||e.metaKey||e.altKey||e.repeat)return;
  const k=/^Key[A-Z]$/.test(e.code)?e.code[3]:KEYS[e.code];if(!k)return;e.preventDefault();send('key',k,e.shiftKey)});
