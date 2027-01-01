@@ -8,9 +8,9 @@ local ZOOMS, zoom = {{21,15}, {35,25}, {55,39}, {81,57}}, 2
 local rng = Random.new()
 local map, loot, zombies, inv, p, log, over
 
-local ITEMS = {"rotten food","arm splint","cane","canned beans","canned soup","crackers","dry rice","pasta","flour","sugar","salt","oats","peanut butter","jam","chocolate","jerky","apple","potato","onion","cooked rice","cooked pasta","porridge","stew","flatbread","baked potato","trail mix","water","dirty water","soda","juice","tea bag","coffee","hot tea","hot coffee","bandage","antibiotics","painkillers","disinfectant","sterile bandage","leg splint","rag","bedsheet","towel","thread","leather scrap","wood","plank","stick","scrap","pipe","wire","nails","duct tape","rope","glue","plastic bottle","tin can","paper","candle","bleach","charcoal","battery","radio part","circuit board","light bulb","broken radio","hammer","saw","sewing kit","lighter","matches","pot","pan","wrench","scissors","needle","jeans","t-shirt","leather belt","backpack","knife","kitchen knife","hatchet","bat","nail bat","crowbar","frying club","screwdriver","spear","knife spear","pitchfork","Alley Scrapping","The Heavy End","Keen Edges","Point First","Sheds and Sundries","Patch Them Up","Close Quarters","Footwork","Wire and Solder","The Patient Stitch","One Pot Meals","Living Off Lots"}
-local WEIGHT = {["arm splint"]=0.3, cane=0.6, ["rotten food"]=0.2, ["canned beans"]=0.5, ["canned soup"]=0.5, ["crackers"]=0.2, ["dry rice"]=1, ["pasta"]=0.5, ["flour"]=1, ["sugar"]=0.5, ["salt"]=0.3, ["oats"]=0.8, ["peanut butter"]=0.5, ["jam"]=0.4, ["chocolate"]=0.1, ["jerky"]=0.2, ["apple"]=0.2, ["potato"]=0.2, ["onion"]=0.1, ["cooked rice"]=0.6, ["cooked pasta"]=0.6, ["porridge"]=0.6, ["stew"]=0.8, ["flatbread"]=0.3, ["baked potato"]=0.2, ["trail mix"]=0.3, ["water"]=1, ["dirty water"]=1, ["soda"]=0.4, ["juice"]=1, ["tea bag"]=0.01, ["coffee"]=0.2, ["hot tea"]=0.4, ["hot coffee"]=0.4, ["bandage"]=0.1, ["antibiotics"]=0.1, ["painkillers"]=0.05, ["disinfectant"]=0.3, ["sterile bandage"]=0.1, ["leg splint"]=0.4, ["rag"]=0.1, ["bedsheet"]=0.8, ["towel"]=0.4, ["thread"]=0.02, ["leather scrap"]=0.2, ["wood"]=2, ["plank"]=1.5, ["stick"]=0.3, ["scrap"]=1, ["pipe"]=1.5, ["wire"]=0.3, ["nails"]=0.2, ["duct tape"]=0.2, ["rope"]=0.8, ["glue"]=0.2, ["plastic bottle"]=0.05, ["tin can"]=0.05, ["paper"]=0.1, ["candle"]=0.2, ["bleach"]=1, ["charcoal"]=0.5, ["battery"]=0.4, ["radio part"]=1.2, ["circuit board"]=0.2, ["light bulb"]=0.1, ["broken radio"]=1, ["hammer"]=0.8, ["saw"]=0.7, ["sewing kit"]=0.2, ["lighter"]=0.05, ["matches"]=0.05, ["pot"]=1, ["pan"]=0.9, ["wrench"]=0.9, ["scissors"]=0.1, ["needle"]=0.01, ["jeans"]=0.6, ["t-shirt"]=0.2, ["leather belt"]=0.3, ["backpack"]=0.9, ["knife"]=0.3, ["kitchen knife"]=0.25, ["hatchet"]=0.9, ["bat"]=1.1, ["nail bat"]=1.3, ["crowbar"]=2, ["frying club"]=1.4, ["screwdriver"]=0.2, ["spear"]=1.8, ["knife spear"]=1.9, ["pitchfork"]=2.2}
-local ITEM_GLYPH = {["arm splint"]="&", cane="*", ["rotten food"]="%", ["canned beans"]="%", ["canned soup"]="%", ["crackers"]="%", ["dry rice"]="%", ["pasta"]="%", ["flour"]="%", ["sugar"]="%", ["salt"]="%", ["oats"]="%", ["peanut butter"]="%", ["jam"]="%", ["chocolate"]="%", ["jerky"]="%", ["apple"]="%", ["potato"]="%", ["onion"]="%", ["cooked rice"]="%", ["cooked pasta"]="%", ["porridge"]="%", ["stew"]="%", ["flatbread"]="%", ["baked potato"]="%", ["trail mix"]="%", ["water"]="!", ["dirty water"]="!", ["soda"]="!", ["juice"]="!", ["tea bag"]="*", ["coffee"]="*", ["hot tea"]="!", ["hot coffee"]="!", ["bandage"]="&", ["antibiotics"]="&", ["painkillers"]="&", ["disinfectant"]="&", ["sterile bandage"]="&", ["leg splint"]="&", ["rag"]="*", ["bedsheet"]="*", ["towel"]="*", ["thread"]="*", ["leather scrap"]="*", ["wood"]="*", ["plank"]="*", ["stick"]="*", ["scrap"]="*", ["pipe"]="*", ["wire"]="*", ["nails"]="*", ["duct tape"]="*", ["rope"]="*", ["glue"]="*", ["plastic bottle"]="*", ["tin can"]="*", ["paper"]="*", ["candle"]="*", ["bleach"]="*", ["charcoal"]="*", ["battery"]="$", ["radio part"]="$", ["circuit board"]="$", ["light bulb"]="$", ["broken radio"]="$", ["hammer"]="(", ["saw"]="(", ["sewing kit"]="(", ["lighter"]="(", ["matches"]="(", ["pot"]="(", ["pan"]="(", ["wrench"]="(", ["scissors"]="(", ["needle"]="(", ["jeans"]="[", ["t-shirt"]="[", ["leather belt"]="[", ["backpack"]="[", ["knife"]=")", ["kitchen knife"]=")", ["hatchet"]=")", ["bat"]=")", ["nail bat"]=")", ["crowbar"]=")", ["frying club"]=")", ["screwdriver"]=")", ["spear"]=")", ["knife spear"]=")", ["pitchfork"]=")"}
+local ITEMS = {"rotten food","saucepan","arm splint","cane","canned beans","canned soup","crackers","dry rice","pasta","flour","sugar","salt","oats","peanut butter","jam","chocolate","jerky","apple","potato","onion","cooked rice","cooked pasta","porridge","stew","flatbread","baked potato","trail mix","water","dirty water","soda","juice","tea bag","coffee","hot tea","hot coffee","bandage","antibiotics","painkillers","disinfectant","sterile bandage","leg splint","rag","bedsheet","towel","thread","leather scrap","wood","plank","stick","scrap","pipe","wire","nails","duct tape","rope","glue","plastic bottle","tin can","paper","candle","bleach","charcoal","battery","radio part","circuit board","light bulb","broken radio","hammer","saw","sewing kit","lighter","matches","pot","pan","wrench","scissors","needle","jeans","t-shirt","leather belt","backpack","knife","kitchen knife","hatchet","bat","nail bat","crowbar","frying club","screwdriver","spear","knife spear","pitchfork","Alley Scrapping","The Heavy End","Keen Edges","Point First","Sheds and Sundries","Patch Them Up","Close Quarters","Footwork","Wire and Solder","The Patient Stitch","One Pot Meals","Living Off Lots"}
+local WEIGHT = {["saucepan"]=0.7, ["arm splint"]=0.3, cane=0.6, ["rotten food"]=0.2, ["canned beans"]=0.5, ["canned soup"]=0.5, ["crackers"]=0.2, ["dry rice"]=1, ["pasta"]=0.5, ["flour"]=1, ["sugar"]=0.5, ["salt"]=0.3, ["oats"]=0.8, ["peanut butter"]=0.5, ["jam"]=0.4, ["chocolate"]=0.1, ["jerky"]=0.2, ["apple"]=0.2, ["potato"]=0.2, ["onion"]=0.1, ["cooked rice"]=0.6, ["cooked pasta"]=0.6, ["porridge"]=0.6, ["stew"]=0.8, ["flatbread"]=0.3, ["baked potato"]=0.2, ["trail mix"]=0.3, ["water"]=1, ["dirty water"]=1, ["soda"]=0.4, ["juice"]=1, ["tea bag"]=0.01, ["coffee"]=0.2, ["hot tea"]=0.4, ["hot coffee"]=0.4, ["bandage"]=0.1, ["antibiotics"]=0.1, ["painkillers"]=0.05, ["disinfectant"]=0.3, ["sterile bandage"]=0.1, ["leg splint"]=0.4, ["rag"]=0.1, ["bedsheet"]=0.8, ["towel"]=0.4, ["thread"]=0.02, ["leather scrap"]=0.2, ["wood"]=2, ["plank"]=1.5, ["stick"]=0.3, ["scrap"]=1, ["pipe"]=1.5, ["wire"]=0.3, ["nails"]=0.2, ["duct tape"]=0.2, ["rope"]=0.8, ["glue"]=0.2, ["plastic bottle"]=0.05, ["tin can"]=0.05, ["paper"]=0.1, ["candle"]=0.2, ["bleach"]=1, ["charcoal"]=0.5, ["battery"]=0.4, ["radio part"]=1.2, ["circuit board"]=0.2, ["light bulb"]=0.1, ["broken radio"]=1, ["hammer"]=0.8, ["saw"]=0.7, ["sewing kit"]=0.2, ["lighter"]=0.05, ["matches"]=0.05, ["pot"]=1, ["pan"]=0.9, ["wrench"]=0.9, ["scissors"]=0.1, ["needle"]=0.01, ["jeans"]=0.6, ["t-shirt"]=0.2, ["leather belt"]=0.3, ["backpack"]=0.9, ["knife"]=0.3, ["kitchen knife"]=0.25, ["hatchet"]=0.9, ["bat"]=1.1, ["nail bat"]=1.3, ["crowbar"]=2, ["frying club"]=1.4, ["screwdriver"]=0.2, ["spear"]=1.8, ["knife spear"]=1.9, ["pitchfork"]=2.2}
+local ITEM_GLYPH = {["saucepan"]="(", ["arm splint"]="&", cane="*", ["rotten food"]="%", ["canned beans"]="%", ["canned soup"]="%", ["crackers"]="%", ["dry rice"]="%", ["pasta"]="%", ["flour"]="%", ["sugar"]="%", ["salt"]="%", ["oats"]="%", ["peanut butter"]="%", ["jam"]="%", ["chocolate"]="%", ["jerky"]="%", ["apple"]="%", ["potato"]="%", ["onion"]="%", ["cooked rice"]="%", ["cooked pasta"]="%", ["porridge"]="%", ["stew"]="%", ["flatbread"]="%", ["baked potato"]="%", ["trail mix"]="%", ["water"]="!", ["dirty water"]="!", ["soda"]="!", ["juice"]="!", ["tea bag"]="*", ["coffee"]="*", ["hot tea"]="!", ["hot coffee"]="!", ["bandage"]="&", ["antibiotics"]="&", ["painkillers"]="&", ["disinfectant"]="&", ["sterile bandage"]="&", ["leg splint"]="&", ["rag"]="*", ["bedsheet"]="*", ["towel"]="*", ["thread"]="*", ["leather scrap"]="*", ["wood"]="*", ["plank"]="*", ["stick"]="*", ["scrap"]="*", ["pipe"]="*", ["wire"]="*", ["nails"]="*", ["duct tape"]="*", ["rope"]="*", ["glue"]="*", ["plastic bottle"]="*", ["tin can"]="*", ["paper"]="*", ["candle"]="*", ["bleach"]="*", ["charcoal"]="*", ["battery"]="$", ["radio part"]="$", ["circuit board"]="$", ["light bulb"]="$", ["broken radio"]="$", ["hammer"]="(", ["saw"]="(", ["sewing kit"]="(", ["lighter"]="(", ["matches"]="(", ["pot"]="(", ["pan"]="(", ["wrench"]="(", ["scissors"]="(", ["needle"]="(", ["jeans"]="[", ["t-shirt"]="[", ["leather belt"]="[", ["backpack"]="[", ["knife"]=")", ["kitchen knife"]=")", ["hatchet"]=")", ["bat"]=")", ["nail bat"]=")", ["crowbar"]=")", ["frying club"]=")", ["screwdriver"]=")", ["spear"]=")", ["knife spear"]=")", ["pitchfork"]=")"}
 local WEAPONS = {
 	["knife"]={damage=3, cost=70, draw=100, reach=1, kind="cutting", smash=2},
 	["kitchen knife"]={damage=3, cost=72, draw=100, reach=1, kind="cutting", smash=1},
@@ -53,7 +53,7 @@ end
 local FOOD = {["rotten food"]={8, -5}, ["canned beans"]={30, 5}, ["canned soup"]={22, 18}, ["crackers"]={14, -4}, ["oats"]={10, 0}, ["peanut butter"]={25, -6}, ["jam"]={10, 0}, ["chocolate"]={9, 0}, ["jerky"]={18, -6}, ["apple"]={8, 6}, ["potato"]={6, 0}, ["onion"]={4, 2}, ["cooked rice"]={35, 0}, ["cooked pasta"]={35, 0}, ["porridge"]={32, 12}, ["stew"]={48, 20}, ["flatbread"]={22, 0}, ["baked potato"]={18, 0}, ["trail mix"]={28, -4}, ["water"]={0, 35}, ["dirty water"]={0, 30}, ["soda"]={4, 22}, ["juice"]={5, 30}, ["hot tea"]={0, 32}, ["hot coffee"]={0, 25}}
 local QUALITY = { -- which items can do which jobs
 	cut={"knife","kitchen knife","scissors","hatchet"}, hammer={"hammer","crowbar","wrench"}, saw={"saw","hatchet"},
-	sew={"sewing kit","needle"}, fire={"lighter","matches"}, cook={"pot","pan"}}
+	sew={"sewing kit","needle"}, fire={"lighter","matches"}, cook={"pot","saucepan","pan"}, boil={"pot","saucepan","tin can"}}
 local rgb = Color3.fromRGB
 local TILES = { -- glyph, foreground, background
 	["."]={".",rgb(120,190,80),rgb(34,62,28)},          -- grass
@@ -132,6 +132,8 @@ local POCKETS = { -- per garment: how many, litres, kg, longest item (cm), moves
 	["police vest"]={4,1,2,30,100}, ["work boots"]={2,0.3,0.5,22,200}, satchel={1,8,8,35,250},
 	backpack={1,30,20,60,350}, ["leather belt"]={1,3,4,90,80}}
 local BULK = { -- litres, cm (anything unlisted is sized by its weight)
+	saucepan={2,28},
+	["plastic bottle"]={0.6,17},
 	spear={3,150}, ["knife spear"]={3,150}, pitchfork={5,150}, pipe={1.5,90}, plank={3,90}, wood={3,40}, stick={0.5,60},
 	bat={1.5,85}, ["nail bat"]={1.7,85}, crowbar={1,75}, saw={1,55}, ["frying club"]={2.5,90}, hammer={0.6,33},
 	hatchet={0.8,38}, ["kitchen knife"]={0.2,30}, knife={0.2,22}, wrench={0.4,25}, screwdriver={0.15,20},
@@ -271,7 +273,7 @@ local FURN = { -- tile: name, seconds to take apart, what you get
 	M={"medicine cabinet", 120, {scrap=1, nails=1}}, W={"workbench", 420, {plank=4, pipe=1, nails=2}},
 	F={"fridge", 600, {scrap=4, pipe=2, wire=3}}}
 local FURNITURE = { -- tile: {max items, chance each slot is filled, loot}
-	dining = {"C", 2, .5, {"tin can","paper","salt","candle","soda","water","crackers"}},
+	dining = {"C", 2, .5, {"plastic bottle","tin can","paper","salt","candle","soda","water","crackers"}},
 	bar = {"S", 4, .65, {"soda","juice","water","jerky","chocolate","matches","lighter","rag"}},
 	office = {"D", 3, .55, {"paper","paper","battery","circuit board","duct tape","scissors","coffee","painkillers","broken radio"}},
 	armory = {"D", 3, .55, {"knife","bat","crowbar","bandage","battery","rope","leather belt","circuit board"}},
@@ -279,13 +281,13 @@ local FURNITURE = { -- tile: {max items, chance each slot is filled, loot}
 	pews = {"C", 1, .25, {"paper","candle","matches","bedsheet","water"}},
 	desks = {"C", 2, .5, {"paper","paper","scissors","glue","chocolate","apple","backpack"}},
 	clothes = {"D", 4, .75, {"t-shirt","jeans","leather belt","backpack","towel","bedsheet","thread","sewing kit","needle"}},
-	auto = {"W", 3, .65, {"wrench","scrap","pipe","wire","battery","duct tape","rag","bleach","glue"}},
-	crates = {"S", 5, .7, {"plank","wood","nails","rope","scrap","pipe","canned beans","canned soup","dry rice","flour","bedsheet","light bulb"}},
+	auto = {"W", 3, .65, {"plastic bottle","wrench","scrap","pipe","wire","battery","duct tape","rag","bleach","glue"}},
+	crates = {"S", 5, .7, {"plastic bottle","plank","wood","nails","rope","scrap","pipe","canned beans","canned soup","dry rice","flour","bedsheet","light bulb"}},
 	farm = {"S", 4, .65, {"potato","onion","apple","oats","rope","pitchfork","saw","hatchet","wood","plank"}},
 	vault = {"M", 3, .4, {"paper","leather scrap","chocolate","lighter"}},
 	mail = {"S", 4, .5, {"paper","paper","backpack","chocolate","battery","sewing kit","trail mix","light bulb"}},
-	kitchen = {"C", 4, .7, {"kitchen knife","pot","pan","tin can","matches","lighter","salt","sugar","tea bag","coffee","candle","scissors"}},
-	pantry = {"S", 5, .75, {"canned beans","canned soup","crackers","dry rice","pasta","flour","oats","peanut butter","jam","salt","water"}},
+	kitchen = {"C", 4, .7, {"saucepan","plastic bottle","kitchen knife","pot","pan","tin can","matches","lighter","salt","sugar","tea bag","coffee","candle","scissors"}},
+	pantry = {"S", 5, .75, {"plastic bottle","canned beans","canned soup","crackers","dry rice","pasta","flour","oats","peanut butter","jam","salt","water"}},
 	fridge = {"F", 4, .6, {"apple","potato","onion","juice","soda","water","jam"}},
 	dresser = {"D", 4, .65, {"t-shirt","jeans","leather belt","bedsheet","towel","rag","thread","sewing kit","needle","backpack","battery"}},
 	bathroom = {"M", 3, .65, {"bandage","painkillers","disinfectant","towel","bleach","scissors","antibiotics"}},
@@ -793,7 +795,7 @@ local function newGame()
 	end
 	building(18*CELL, 13*CELL, "shelter") -- just outside the middle city, never on a road
 	over_map[13][18] = "shelter"
-	add("canned beans", 2) add("water", 2) add("rag", 2)
+	add("plastic bottle") add("canned beans", 2) add("water", 2) add("rag", 2)
 	msg("Find 3 radio parts, 2 batteries and 2 scrap, then craft the beacon.")
 	msg("Press m for the map. R marks a radio station once you get close.")
 end
@@ -1215,7 +1217,8 @@ local function move(dx, dy)
 	elseif t == "T" then
 		msg("A tree is in the way. Press e to examine it.")
 	elseif t == "~" then
-		if spend(300) then add("dirty water") msg("You fill a bottle.") end
+		if not has("plastic bottle") then msg("You need an empty bottle to collect water.") return end
+		if spend(300) then remove("plastic bottle") add("dirty water") msg("You fill a bottle.") end
 	elseif MOVE_COST[t] then
 		p.x, p.y = nx, ny
 		play(STEP_SOUND[t] or "step_road")
@@ -1271,6 +1274,7 @@ local function consume(item)
 	local food = FOOD[item]
 	start((food[1] == 0 and 300 or 6000) + access(item), function()
 		remove(item)
+		if item == "water" or item == "dirty water" or item == "juice" then add("plastic bottle") end
 		p.hunger = math.clamp(p.hunger - food[1], 0, 100)
 		p.thirst = math.clamp(p.thirst - food[2], 0, 100)
 		msg("You consume the "..item..".")
@@ -1442,21 +1446,21 @@ local RECIPES = {
 	{"leather scrap", 3, "Materials", 0, 120, {"cut"}, {{1, "leather belt"}}},
 	{"charcoal", 3, "Materials", 1, 900, {"fire"}, {{1, "wood"}}},
 	{"bandage", 1, "Medical", 0, 60, {}, {{2, "rag"}}},
-	{"sterile bandage", 1, "Medical", 1, 300, {"fire", "cook"}, {{1, "bandage"}, {1, "water"}}},
+	{"sterile bandage", 1, "Medical", 1, 300, {"fire", "boil"}, {{1, "bandage"}, {1, "water"}}},
 	{"disinfectant", 1, "Medical", 2, 300, {}, {{1, "bleach"}, {2, "water"}}},
 	{"leg splint", 1, "Medical", 1, 300, {}, {{2, "stick", "plank"}, {2, "rag", "rope", "duct tape"}}},
 	{"arm splint", 1, "Medical", 1, 300, {}, {{2, "stick", "plank"}, {2, "rag", "rope", "duct tape"}}},
 	{"cane", 1, "Gear", 0, 600, {"cut"}, {{2, "stick", "plank"}}},
-	{"water", 1, "Food", 0, 300, {"fire", "cook"}, {{1, "dirty water"}, {1, "wood", "stick", "charcoal"}}},
-	{"cooked rice", 2, "Food", 0, 900, {"fire", "cook"}, {{1, "dry rice"}, {1, "water"}}},
-	{"cooked pasta", 2, "Food", 0, 600, {"fire", "cook"}, {{1, "pasta"}, {1, "water"}}},
-	{"porridge", 2, "Food", 0, 600, {"fire", "cook"}, {{1, "oats"}, {1, "water"}}},
+	{"water", 1, "Food", 0, 300, {"fire", "boil"}, {{1, "dirty water"}, {1, "wood", "stick", "charcoal"}}},
+	{"cooked rice", 2, "Food", 0, 900, {"fire", "boil"}, {{1, "dry rice"}, {1, "water"}}},
+	{"cooked pasta", 2, "Food", 0, 600, {"fire", "boil"}, {{1, "pasta"}, {1, "water"}}},
+	{"porridge", 2, "Food", 0, 600, {"fire", "boil"}, {{1, "oats"}, {1, "water"}}},
 	{"baked potato", 1, "Food", 0, 900, {"fire"}, {{1, "potato"}}},
 	{"flatbread", 3, "Food", 1, 900, {"fire", "cook"}, {{1, "flour"}, {1, "water"}, {1, "salt"}}},
-	{"stew", 3, "Food", 2, 1800, {"fire", "cook", "cut"}, {{2, "potato"}, {1, "onion"}, {2, "water"}, {1, "jerky", "canned beans"}}},
+	{"stew", 3, "Food", 2, 1800, {"fire", "boil", "cut"}, {{2, "potato"}, {1, "onion"}, {2, "water"}, {1, "jerky", "canned beans"}}},
 	{"trail mix", 2, "Food", 0, 60, {}, {{1, "crackers"}, {1, "chocolate"}}},
-	{"hot tea", 1, "Food", 0, 200, {"fire", "cook"}, {{1, "water"}, {1, "tea bag"}}},
-	{"hot coffee", 1, "Food", 0, 200, {"fire", "cook"}, {{1, "water"}, {1, "coffee"}}},
+	{"hot tea", 1, "Food", 0, 200, {"fire", "boil"}, {{1, "water"}, {1, "tea bag"}}},
+	{"hot coffee", 1, "Food", 0, 200, {"fire", "boil"}, {{1, "water"}, {1, "coffee"}}},
 	{"spear", 1, "Weapons", 0, 600, {"cut"}, {{2, "stick", "plank", "pipe"}, {1, "rag", "duct tape"}}},
 	{"knife spear", 1, "Weapons", 2, 900, {}, {{1, "spear"}, {1, "knife", "kitchen knife"}, {1, "duct tape", "wire", "rope"}}},
 	{"nail bat", 1, "Weapons", 1, 600, {"hammer"}, {{1, "bat"}, {1, "nails"}}},
@@ -1534,6 +1538,11 @@ local function make_(r)
 			end
 		end
 		practice(skillFor(r), 10 + math.floor(r[5]/30))
+		if r[1] ~= "water" then -- boiling keeps its bottle; anything else empties it
+			for _, part in r[7] do
+				if part[2] == "water" then add("plastic bottle", part[1]) end
+			end
+		end
 		if r[1] == "beacon" then
 			over = true msg("A helicopter answers. YOU SURVIVED! Press Q (shift+q).")
 			return
@@ -1825,7 +1834,7 @@ do
 CLOSED = {C=true, D=true, M=true, F=true} -- contents hidden unless you stand next to them
 local INFO = { -- name, description
 	["."]={"grass", "Patchy, overgrown lawn."}, [","]={"tall brush", "Waist-high weeds that drag at your legs."},
-	["T"]={"tree", "A sturdy tree. Examine it (e) with a hatchet or saw to chop it."}, ["~"]={"water", "Murky standing water. Walk into it to fill a bottle."},
+	["T"]={"tree", "A sturdy tree. Examine it (e) with a hatchet or saw to chop it."}, ["~"]={"water", "Murky standing water. Walk into it with an empty bottle to fill it."},
 	[":"]={"sidewalk", "Cracked concrete."}, ["a"]={"road", "Weathered asphalt."}, ["y"]={"road", "Asphalt with a painted centre line."},
 	["_"]={"floor", "Scuffed floorboards."}, ["#"]={"wall", "A solid wall."}, ["o"]={"window", "Glass you can see through. Smash it with s."},
 	["f"]={"broken window", "A frame still edged with glass. Climbing through may cut you."}, ["O"]={"empty window frame", "Cleared of glass."},
@@ -1845,7 +1854,7 @@ local function describe(x, y)
 	local radius = (night() and math.max(2, 6 + (p.stats.per-8)//2 + (trait("Cat Eyes") and 4 or 0) - (trait("Night Blind") and 2 or 0)) or 60)
 	local visible = (x-p.x)^2 + (y-p.y)^2 <= radius^2 and canSee(p.x, p.y, x, y)
 	if not visible and not p.known[key(x,y)] then return "Unexplored." end
-	local t = map[y][x]
+	local t = visible and map[y][x] or p.known[key(x,y)]
 	local info = INFO[t] or {"something", ""}
 	local lines = {string.upper(info[1])..(visible and "" or " (remembered)"), info[2]}
 	if t == "+" then table.insert(lines, "Move cost: 100 to open")
@@ -2232,9 +2241,9 @@ function render()
 			local c = cells[(row-1)*VW + col]
 			local inside = x>=1 and y>=1 and x<=SIZE and y<=SIZE
 			local seen = inside and (x-p.x)^2 + (y-p.y)^2 <= radius^2 and canSee(p.x, p.y, x, y)
-			if seen then p.known[key(x,y)] = true end
+			if seen then p.known[key(x,y)] = map[y][x] end -- remember it as it looked
 			if not seen then
-				local memory = inside and p.known[key(x,y)] and TILES[map[y][x]]
+				local memory = inside and p.known[key(x,y)] and TILES[p.known[key(x,y)]]
 				c.Text = memory and memory[1] or ""
 				c.TextColor3 = memory and memory[2]:Lerp(Color3.new(0,0,0), 0.6) or Color3.new(0,0,0)
 				c.BackgroundColor3 = memory and memory[3]:Lerp(Color3.new(0,0,0), 0.7) or Color3.new(0,0,0)
