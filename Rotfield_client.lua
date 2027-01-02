@@ -228,9 +228,20 @@ end
 local function has(item, n) return (inv[item] or 0) >= (n or 1) end
 local function key(x, y) return y * SIZE + x end
 local function tile(x, y) return (map[y] and map[y][x]) or "#" end
+function Life.active() -- zombies close enough to matter
+	local stamp = (p.turn//5)*1000000 + (p.x//8)*1000 + p.y//8
+	if Life.list ~= zombies or Life.count ~= #zombies or Life.stamp ~= stamp then
+		local near = {}
+		for _, z in zombies do
+			if math.abs(z.x-p.x) <= 80 and math.abs(z.y-p.y) <= 80 then table.insert(near, z) end
+		end
+		Life.near, Life.list, Life.count, Life.stamp = near, zombies, #zombies, stamp
+	end
+	return Life.near
+end
 local function zombieAt(x, y)
-	for i, z in zombies do
-		if z.x == x and z.y == y then return z, i end
+	for _, z in Life.active() do
+		if z.x == x and z.y == y and not z.dead then return z, table.find(zombies, z) end
 	end
 	return nil
 end
@@ -708,15 +719,24 @@ local function newGame()
 		over_map[cy][cx] = "radio"
 	end
 
+	local woods = {} -- forest regions, noted before towns rename them
+	for i = 0, CELLS*CELLS-1 do woods[i] = over_map[i//CELLS][i%CELLS] == "F" end
+	local salt = rng:NextInteger(1, 100000)
+	local function ground(x, y)
+		if x < 1 or y < 1 or x > size or y > size then return nil end
+		if x == 1 or y == 1 or x == size or y == size then return "#" end
+		local h = (x*374761393 + y*668265263 + salt*2246822519) % 2147483647
+		h = ((h % 65536) * 40503 + h // 65536) % 100003
+		local r = h / 100003
+		local trees = woods[(y-1)//CELL*CELLS + (x-1)//CELL] and 0.22 or 0.02
+		return r < trees and "T" or r < trees+0.07 and "," or "."
+	end
 	for y = 1, size do
-		map[y] = {}
-		for x = 1, size do
-			local edge = x==1 or y==1 or x==size or y==size
-			local terrain = over_map[(y-1)//CELL][(x-1)//CELL]
-			local r = rng:NextNumber()
-			local trees = terrain == "F" and 0.22 or 0.02
-			map[y][x] = edge and "#" or r < trees and "T" or r < trees+0.07 and "," or "."
-		end
+		map[y] = setmetatable({}, {__index = function(row, x)
+			local t = ground(x, y)
+			if t then rawset(row, x, t) end
+			return t
+		end})
 	end
 
 	-- a winding river down the gap west of the middle city; roads painted later bridge it
@@ -1041,7 +1061,7 @@ local function passSecond()
 			if p.parts[part] > 0 then p.parts[part] = math.min(100, p.parts[part]+1) end
 		end
 	end
-	for _, z in p.sleeping or zombies do -- asleep, only the ones nearby are tracked
+	for _, z in p.sleeping or Life.active() do -- asleep, only the ones nearby are tracked
 		if math.abs(z.x-p.x) > 65 or math.abs(z.y-p.y) > 65 then continue end
 		z.moves += z.speed
 		while z.moves > 0 do z.moves -= zombieStep(z) end
@@ -1055,7 +1075,7 @@ local function passSecond()
 end
 
 local function danger()
-	for _, z in zombies do
+	for _, z in Life.active() do
 		if math.abs(z.x-p.x) + math.abs(z.y-p.y) <= 6 and canSee(p.x, p.y, z.x, z.y) then return true end
 	end
 	return false
@@ -1091,6 +1111,7 @@ local function attack(z, i)
 	dmg = math.max(1, math.floor(dmg / limbFactor("arm")))
 	msg("You hit for "..dmg..".")
 	if z.hp <= 0 then
+		zombies[i].dead = true
 		table.remove(zombies, i)
 		msg("It drops.")
 		if rng:NextNumber() < 0.4 then add("rag") msg("You tear off a rag.") end
@@ -1231,7 +1252,7 @@ local function move(dx, dy)
 		end
 		local m = Life.MODES[how]
 		p.stamina = math.max(0, p.stamina - m[2])
-		for _, z in zombies do -- footsteps
+		for _, z in Life.active() do -- footsteps
 			if m[3] > 0 and math.max(math.abs(z.x-p.x), math.abs(z.y-p.y)) <= m[3] then
 				z.alert, z.tx, z.ty = math.max(z.alert, 15), p.x, p.y
 			end
@@ -1775,23 +1796,24 @@ local mapBox = make("Frame", root, 0, 0, 1, 1, {Visible=false, ZIndex=4, Backgro
 local board = make("Frame", mapBox, 0.005, 0.01, 0.73, 0.98, {ZIndex=4, BackgroundTransparency=1})
 local info = make("TextLabel", mapBox, 0.75, 0.02, 0.24, 0.5, {ZIndex=4, TextXAlignment=Enum.TextXAlignment.Left, TextYAlignment=Enum.TextYAlignment.Top})
 local mapCells = {}
-for i = 0, MW*MH-1 do
-	mapCells[i] = {frame = make("Frame", board, (i % MW)/MW, (i // MW)/MH, 1/MW, 1/MH, {ZIndex=4, BackgroundColor3=rgb(0,0,0)})}
-end
 local marker = make("Frame", board, (MW//2)/MW, (MH//2)/MH, 1/MW, 1/MH, {ZIndex=6, BackgroundTransparency=1})
 
 local function drawIcon(cell, id)
 	if cell.id == id then return end
 	cell.id = id
 	cell.frame:ClearAllChildren()
-	if id == " " then return end
+	cell.frame.BackgroundColor3 = id == "?" and rgb(34,34,40) or rgb(0,0,0)
+	if id == " " or id == "?" then return end
 	local icon = ICONS[id]
 	local n = #icon - 1
-	for row = 1, n do
-		local line = icon[row+1]
+	local row = 1
+	while row <= n do -- identical rows become one taller block
+		local line, last_ = icon[row+1], row
+		while last_ < n and icon[last_+2] == line do last_ += 1 end
 		for first, last in string.gmatch(line, "()X+()") do
-			make("Frame", cell.frame, (first-1)/n, (row-1)/n, (last-first)/n, 1/n, {ZIndex=5, BackgroundColor3=icon[1]})
+			make("Frame", cell.frame, (first-1)/n, (row-1)/n, (last-first)/n, (last_-row+1)/n, {ZIndex=5, BackgroundColor3=icon[1]})
 		end
+		row = last_ + 1
 	end
 end
 
@@ -1810,6 +1832,7 @@ local function overview()
 		return p.seen[cy*CELLS+cx] and over_map[cy][cx] or "?"
 	end
 	for i = 0, MW*MH-1 do
+		mapCells[i] = mapCells[i] or {frame = make("Frame", board, (i % MW)/MW, (i // MW)/MH, 1/MW, 1/MH, {ZIndex=4, BackgroundColor3=rgb(0,0,0)})}
 		drawIcon(mapCells[i], idAt(p.cx + i%MW - MW//2, p.cy + i//MW - MH//2))
 	end
 	local dx, dy = pcx - p.cx + MW//2, pcy - p.cy + MH//2
@@ -2231,10 +2254,22 @@ for n, stat in STATS do
 	b.Activated:Connect(function() p.sheet.sel = at render() end)
 end
 
+function Life.paint(c, text, fg, bg)
+	local old = Life.drawn[c]
+	if not old then old = {} Life.drawn[c] = old end
+	if old[1] ~= text then c.Text, old[1] = text, text end
+	if old[2] ~= fg then c.TextColor3, old[2] = fg, fg end
+	if old[3] ~= bg then c.BackgroundColor3, old[3] = bg, bg end
+end
+Life.drawn, Life.dim, Life.grass = {}, {}, {}
+Life.black, Life.white, Life.red = Color3.new(0,0,0), Color3.new(1,1,1), Color3.fromRGB(255,80,70)
+for t, look_ in TILES do Life.dim[t] = {look_[1], look_[2]:Lerp(Life.black, 0.6), look_[3]:Lerp(Life.black, 0.7)} end
+for v = 0, 4 do Life.grass[v] = TILES["."][3]:Lerp(Color3.fromRGB(52,78,32), v/6) end
+
 function render()
 	local radius = (night() and math.max(2, 6 + (p.stats.per-8)//2 + (trait("Cat Eyes") and 4 or 0) - (trait("Night Blind") and 2 or 0)) or 60)
 	local zed = {} -- zombie positions, so each tile is a single lookup
-	for _, z in zombies do zed[key(z.x, z.y)] = true end
+	for _, z in Life.active() do zed[key(z.x, z.y)] = true end
 	for row = 1, VH do
 		for col = 1, VW do
 			local x, y = p.x + col - (VW+1)//2, p.y + row - (VH+1)//2
@@ -2243,24 +2278,26 @@ function render()
 			local seen = inside and (x-p.x)^2 + (y-p.y)^2 <= radius^2 and canSee(p.x, p.y, x, y)
 			if seen then p.known[key(x,y)] = map[y][x] end -- remember it as it looked
 			if not seen then
-				local memory = inside and p.known[key(x,y)] and TILES[p.known[key(x,y)]]
-				c.Text = memory and memory[1] or ""
-				c.TextColor3 = memory and memory[2]:Lerp(Color3.new(0,0,0), 0.6) or Color3.new(0,0,0)
-				c.BackgroundColor3 = memory and memory[3]:Lerp(Color3.new(0,0,0), 0.7) or Color3.new(0,0,0)
+				local m = inside and p.known[key(x,y)] and Life.dim[p.known[key(x,y)]]
+				if m then Life.paint(c, m[1], m[2], m[3]) else Life.paint(c, "", Life.black, Life.black) end
 			else
-				local t = TILES[map[y][x]]
-				c.Text, c.TextColor3, c.BackgroundColor3 = t[1], t[2], t[3]
-				if map[y][x] == "y" and ROAD_ROW(y) then c.Text = "─" end
-				if map[y][x] == "." then -- break up flat grass
+				local tileName = map[y][x]
+				local t = TILES[tileName]
+				local text, fg, bg = t[1], t[2], t[3]
+				if tileName == "y" and ROAD_ROW(y) then text = "─" end
+				if tileName == "." then -- break up flat grass
 					local v = (x*7 + y*13 + x*y) % 5
-					c.BackgroundColor3 = t[3]:Lerp(rgb(52,78,32), v/6)
-					if v == 0 then c.Text = "'" end
+					bg = Life.grass[v]
+					if v == 0 then text = "'" end
 				end
 				local pile = loot[key(x,y)]
-				if map[y][x] ~= "L" and pile and #pile > 0
-					and not (CLOSED[map[y][x]] and math.max(math.abs(x-p.x), math.abs(y-p.y)) > 1) then c.Text = ITEM_GLYPH[pile[1]] c.TextColor3 = ITEM_COLOR[c.Text] end
-				if x == p.x and y == p.y then c.Text, c.TextColor3 = "@", Color3.new(1,1,1)
-				elseif zed[key(x,y)] then c.Text, c.TextColor3 = "Z", Color3.fromRGB(255,80,70) end
+				if pile and #pile > 0 and not (CLOSED[tileName] and math.max(math.abs(x-p.x), math.abs(y-p.y)) > 1) then
+					text = ITEM_GLYPH[pile[1]]
+					fg = ITEM_COLOR[text]
+				end
+				if x == p.x and y == p.y then text, fg = "@", Life.white
+				elseif zed[key(x,y)] then text, fg = "Z", Life.red end
+				Life.paint(c, text, fg, bg)
 			end
 		end
 	end
@@ -2303,7 +2340,9 @@ function render()
 	Maker.draw()
 	if p.look then
 		local col, row = p.look.x - p.x + (VW+1)//2, p.look.y - p.y + (VH+1)//2
-		if col >= 1 and row >= 1 and col <= VW and row <= VH then cells[(row-1)*VW + col].BackgroundColor3 = rgb(170,140,20) end
+		if col >= 1 and row >= 1 and col <= VW and row <= VH then local cell = cells[(row-1)*VW + col]
+			cell.BackgroundColor3 = rgb(170,140,20)
+			Life.drawn[cell] = nil end
 	end
 	refreshLook()
 	overview()
