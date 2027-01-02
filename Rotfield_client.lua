@@ -1495,6 +1495,7 @@ local function inventory()
 			if isFood(item) then table.insert(list, {"Consume", function() p.menu = nil consume(item) end}) end
 			if isClothing(item) then table.insert(list, {"Wear", function() p.menu = nil wear(item) end}) end
 			if isBook(item) then table.insert(list, {"Read", function() p.menu = nil read(item) end}) end
+			table.insert(list, 1, {"Examine", function() Life.inspect(item) end})
 			openMenu(label(item), list)
 		end
 	end
@@ -1514,6 +1515,10 @@ local function inventory()
 			table.insert(options, {string.format("== %s  %.1f/%.1f L", string.upper(garment), used, total), none})
 			for _, row in rows do table.insert(options, row) end
 		end
+	end
+	table.insert(options, {"== WORN", none})
+	for _, garment in p.worn do
+		table.insert(options, {"   "..garment, function() Life.inspect(garment) end})
 	end
 	openMenu("Inventory", options)
 end
@@ -1792,9 +1797,27 @@ function Life.reload()
 	msg("Loaded "..p.loaded[gun].."/"..g[2]..".")
 end
 
+function Life.inspect(item) p.menu, p.info = nil, {item=item, top=1} end
+function Life.describe(item)
+	Life.examineText = Life.examineText or require(script.Parent:WaitForChild("Examine"))
+	return Life.examineText({WEIGHT=WEIGHT, bulk=bulk, WEAPONS=WEAPONS, CLOTHES=CLOTHES, POCKETS=POCKETS, FOOD=FOOD, BOOKS=BOOKS,
+		GUNS=Life.GUNS, AMMO=Life.AMMO, PERISH=Life.PERISH, QUALITY=QUALITY, RECIPES=RECIPES, inv=inv, loaded=p.loaded, level=level}, item)
+end
 function Life.aimExamine() p.exam = true msg("Examine what? Press a direction.") end
 function Life.examine(dx, dy)
 	local x, y = p.x+dx, p.y+dy
+	local pile = loot[key(x, y)]
+	if pile and #pile > 0 then
+		local options, listed = {}, {}
+		for _, item in pile do
+			if not listed[item] then
+				listed[item] = true
+				table.insert(options, {label(item), function() Life.inspect(item) end})
+			end
+		end
+		openMenu("Examine what?", options)
+		return
+	end
 	if tile(x, y) ~= "T" then msg("Nothing there to do anything with yet.") return end
 	if not (has("hatchet") or has("saw")) then msg("A sturdy tree. You need a hatchet or a saw to cut it down.") return end
 	openMenu("Start chopping this tree?", {
@@ -2395,6 +2418,35 @@ Life.black, Life.white, Life.red = Color3.new(0,0,0), Color3.new(1,1,1), Color3.
 for t, look_ in TILES do Life.dim[t] = {look_[1], look_[2]:Lerp(Life.black, 0.6), look_[3]:Lerp(Life.black, 0.7)} end
 for v = 0, 4 do Life.grass[v] = TILES["."][3]:Lerp(Color3.fromRGB(52,78,32), v/6) end
 
+do -- the examine window
+	local window = make("Frame", root, 0.08, 0.03, 0.56, 0.93, {Visible=false, ZIndex=9, BackgroundColor3=rgb(0,0,0), Active=true})
+	local line_ = Instance.new("UIStroke")
+	line_.Color, line_.Thickness, line_.Parent = rgb(170,170,170), 2, window
+	local title = make("TextLabel", window, 0.02, 0.01, 0.96, 0.05, {ZIndex=10, BackgroundTransparency=1, TextColor3=rgb(110,230,110)})
+	local body = make("TextLabel", window, 0.03, 0.07, 0.94, 0.84, {ZIndex=10, RichText=true, TextScaled=false, TextWrapped=true,
+		BackgroundTransparency=1, ClipsDescendants=true, TextXAlignment=Enum.TextXAlignment.Left, TextYAlignment=Enum.TextYAlignment.Top})
+	local count = 0
+	function Life.scroll(by)
+		p.info.top = math.clamp(p.info.top + by, 1, math.max(1, count - 6))
+		render()
+	end
+	for i, b in {{"up", function() Life.scroll(-4) end}, {"down", function() Life.scroll(4) end}, {"close (space)", function() p.info = nil render() end}} do
+		local button_ = make("TextButton", window, 0.03 + (i-1)*0.32, 0.93, 0.3, 0.055, {ZIndex=10, Text=b[1], BackgroundColor3=rgb(50,52,60)})
+		button_.Activated:Connect(function() if p.info then b[2]() end end)
+	end
+	function Life.drawInfo()
+		window.Visible = p.info ~= nil
+		if not p.info then return end
+		local lines = Life.describe(p.info.item)
+		count = #lines
+		title.Text = string.upper(p.info.item)
+		body.TextSize = math.max(10, math.floor(window.AbsoluteSize.Y / 38))
+		local shown = {}
+		for i = p.info.top, count do table.insert(shown, lines[i]) end
+		body.Text = table.concat(shown, "\n")
+	end
+end
+
 function render()
 	local radius = (night() and math.max(2, 6 + (p.stats.per-8)//2 + (trait("Cat Eyes") and 4 or 0) - (trait("Night Blind") and 2 or 0)) or 60)
 	local zed = {} -- zombie positions, so each tile is a single lookup
@@ -2475,6 +2527,7 @@ function render()
 	end
 	logBox.Text = table.concat(recent, "\n")
 	drawSheet()
+	Life.drawInfo()
 	Maker.draw()
 	local mark = p.target or p.look
 	if mark then
@@ -2629,6 +2682,12 @@ local function onKey(code)
 	end
 	local shift = sticky or UIS:IsKeyDown(K.LeftShift) or UIS:IsKeyDown(K.RightShift)
 	sticky = false
+	if p.info then
+		if code == K.Space or code == K.Q then p.info = nil render()
+		elseif code == K.Up or code == K.K then Life.scroll(-2)
+		elseif code == K.Down or code == K.J then Life.scroll(2) end
+		return
+	end
 	if p.creating then
 		if code == K.Return then Maker.start()
 		elseif code == K.Up or code == K.K then p.row = (p.row - 2) % Maker.entries() + 1
@@ -2682,6 +2741,7 @@ local function onKey(code)
 		elseif code == K.Space or code == K.Q then p.target = nil render() end
 		return
 	end
+	if p.exam and code == K.Period then p.exam = nil act(function() Life.examine(0, 0) end) return end
 	if (p.aim or p.exam) and not d then p.aim, p.exam = nil, nil msg("Never mind.") end
 	if p.look then
 		if d then

@@ -85,26 +85,28 @@ Instance = {new = function(class)
   return wrap(class, visual and H_make(class) or nil)
 end}
 
-local binding, began, moved
+local binding, moved
+local began = {} -- the game listens more than once, so keep every listener
 local shift = false
 local services = {
   Players = {LocalPlayer = {WaitForChild = function() return {_id = 0} end}},
   ContextActionService = {BindActionAtPriority = function(_, _, fn) binding = fn end},
   UserInputService = {
     IsKeyDown = function() return shift end, GetFocusedTextBox = function() return nil end,
-    InputBegan = signal(function(fn) began = fn end),
+    InputBegan = signal(function(fn) table.insert(began, fn) end),
     InputChanged = signal(function(fn) moved = fn end)},
   SoundService = {PlayLocalSound = function(_, s) H_play(s.SoundId, s.Volume) end}}
 game = {GetService = function(_, n)
   return services[n] or error("The web stand-in has no service called " .. n) end}
-script = {Parent = {FindFirstChild = function() return nil end}}
+script = {Parent = {FindFirstChild = function() return nil end, WaitForChild = function(_, name) return name end}}
+require = function(name) return __mods[name] end
 
 H_register(function(kind, a, b)
   if kind == "key" then
     shift = b
     local code = Enum.KeyCode[a]
     if binding then binding(nil, Enum.UserInputState.Begin, {KeyCode = code}) end
-    if began then began({KeyCode = code, UserInputType = Enum.UserInputType.Keyboard}) end
+    for _, fn in began do fn({KeyCode = code, UserInputType = Enum.UserInputType.Keyboard}) end
   elseif kind == "mouse" and moved then
     moved({UserInputType = Enum.UserInputType.MouseMovement, Position = {X = a, Y = b}})
   elseif kind == "defer" then handlers[a]()
@@ -470,7 +472,13 @@ try{
  offset=standIn.split('\n').length;
  say('Building the world…');
  const state=await LuauState.createAsync(globals);
- const main=state.loadstring(standIn+'\n'+await res.text(),GAME,true);
+ let mods='__mods = {}\n';
+ for(const name of ['Examine']){
+  const m=await fetch(name+'.lua',{cache:'no-cache'});
+  if(!m.ok)throw new Error(name+'.lua was not found next to index.html (HTTP '+m.status+')');
+  mods+='__mods.'+name+' = (function()\n'+await m.text()+'\nend)()\n'}
+ offset+=mods.split('\n').length-1;
+ const main=state.loadstring(standIn+'\n'+mods+await res.text(),GAME,true);
  await new Promise(r=>setTimeout(r,50));
  await main();
  say('');fit();
