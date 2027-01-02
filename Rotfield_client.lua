@@ -166,6 +166,27 @@ local function findPocket(item)
 	return best
 end
 local Life = {} -- shared table, to stay under the 200-local limit
+-- guns: ammo, magazine, spread, damage, range, moves to fire, moves to reload, recoil, noise radius, skill
+Life.GUNS = {
+	["9mm pistol"]={"9mm rounds", 15, 8, 14, 20, 60, 200, 35, 35, "handguns", kg=0.9, len=20},
+	[".22 rifle"]={".22 rounds", 10, 4, 10, 30, 90, 300, 12, 20, "rifles", kg=2.5, len=100},
+	["hunting rifle"]={".308 rounds", 5, 2, 30, 45, 110, 400, 60, 55, "rifles", kg=3.8, len=112},
+	["pump shotgun"]={"shotgun shells", 6, 6, 28, 12, 100, 600, 55, 45, "shotguns", kg=3.4, len=100},
+	["submachine gun"]={"9mm rounds", 30, 10, 14, 18, 80, 300, 25, 40, "submachine guns", kg=2.9, len=60, burst=3},
+	["hunting bow"]={"arrows", 1, 7, 12, 18, 130, 80, 10, 4, "archery", kg=1.2, len=130},
+}
+Life.AMMO = {["9mm rounds"]=0.012, [".22 rounds"]=0.004, [".308 rounds"]=0.025, ["shotgun shells"]=0.045, arrows=0.05}
+for name, g in Life.GUNS do
+	table.insert(ITEMS, name) WEIGHT[name], ITEM_GLYPH[name], BULK[name] = g.kg, ")", {g.kg, g.len}
+end
+for name, kg in Life.AMMO do
+	table.insert(ITEMS, name) WEIGHT[name], ITEM_GLYPH[name], BULK[name] = kg, "=", {kg*2, name == "arrows" and 60 or 4}
+end
+for name, c in {holster={0.1, {"legs"}, 1,2,3,24,80}, ["gun sling"]={0.2, {"torso"}, 1,6,5,130,120}} do
+	table.insert(ITEMS, name) WEIGHT[name], ITEM_GLYPH[name] = c[1], "["
+	CLOTHES[name] = {covers=c[2], layer=3, armor=0, enc=2, storage=0, kg=c[1]}
+	POCKETS[name] = {c[3], c[4], c[5], c[6], c[7]}
+end
 Life.PERISH = {apple=4, potato=8, onion=8, ["cooked rice"]=1.5, ["cooked pasta"]=1.5, porridge=1, stew=1.5, flatbread=3, ["baked potato"]=1.5} -- days
 Life.CONCEAL = {C=60, S=70, D=70, M=55, F=90, W=40} -- percent of you the furniture hides
 Life.MODES = { -- cost multiplier, stamina per step, noise radius
@@ -276,7 +297,7 @@ end
 local function place(x, y, item)
 	local k = key(x, y)
 	loot[k] = loot[k] or {}
-	table.insert(loot[k], item)
+	for _ = 1, Life.AMMO[item] and rng:NextInteger(4, 15) or 1 do table.insert(loot[k], item) end
 end
 
 local FURN = { -- tile: name, seconds to take apart, what you get
@@ -320,6 +341,13 @@ for set, extra in {
 	for _, item in extra do table.insert(FURNITURE[set][4], item) end
 end
 
+FURNITURE.guns = {"D", 3, .6, {"9mm rounds","9mm rounds",".22 rounds",".22 rounds",".308 rounds","shotgun shells","shotgun shells","arrows",
+	"9mm pistol",".22 rifle","hunting rifle","pump shotgun","hunting bow","holster","gun sling"}}
+for set, extra in {armory={"9mm rounds","9mm rounds","9mm pistol","shotgun shells","pump shotgun","holster","gun sling","submachine gun"},
+	farm={".22 rounds",".22 rifle","shotgun shells"}, dresser={"9mm rounds"}, workbench={".22 rounds","arrows"}} do
+	for _, item in extra do table.insert(FURNITURE[set][4], item) end
+end
+
 local BUILDINGS = { -- map letter, furniture found there
 	house = {"H", {"kitchen","kitchen","pantry","fridge","dresser","dresser","bathroom","workbench","pantry","dresser"}},
 	store = {"S", {"shop_food","shop_food","shop_food","shop_food","fridge","shop_food","shop_food"}},
@@ -346,6 +374,7 @@ local BUILDINGS = { -- map letter, furniture found there
 	["cb"] = {"cb", {"dresser","pantry","kitchen","workbench"}},
 	["bn"] = {"bn", {"farm","farm","farm","farm","workbench"}},
 	shelter = {"E", {"pantry","pantry","bathroom","dresser","dresser"}},
+	gn = {"gn", {"guns","guns","guns","guns","office"}},
 	radio = {"R", {"parts","parts","parts","pantry"}},
 }
 
@@ -665,10 +694,11 @@ local function newGame()
 	p.skills = {}
 	p.stats, p.creating, p.row, p.name = {str=8, dex=8, int=8, per=8}, true, 1, "Survivor"
 	p.traits, p.job, p.tab = {}, 1, 1
-	p.scen, p.sites, p.start, p.stamina, p.fatigue, p.mode, p.rot, p.splint = 1, {}, 8, 100, 0, "walk", {}, {}
+	p.scen, p.sites, p.start, p.stamina, p.fatigue = 1, {}, 8, 100, 0
+	p.loaded, p.sway, p.mode, p.rot, p.splint = {}, 100, "walk", {}, {}
 	p.worn, p.stores, p.packed = {"t-shirt","jeans","sneakers"}, {}, {}
 	for i, garment in p.worn do p.stores[i] = makePockets(garment) end
-	for _, skill in {"melee","unarmed","bashing","cutting","piercing","dodging","first aid","fabrication","electronics","tailoring","cooking","survival"} do p.skills[skill] = {level=0, xp=0} end
+	for _, skill in {"melee","unarmed","bashing","cutting","piercing","dodging","first aid","fabrication","electronics","tailoring","cooking","survival","marksmanship","handguns","rifles","shotguns","submachine guns","archery"} do p.skills[skill] = {level=0, xp=0} end
 	p.parts = {head=100, torso=100, ["left arm"]=100, ["right arm"]=100, ["left leg"]=100, ["right leg"]=100}
 	local size = CELL * CELLS
 	over_map = {}
@@ -782,7 +812,7 @@ local function newGame()
 		end
 	end
 
-	local DECK, deck = {"house","house","house","house","house","house","house","house","house","house","house","house","house","house","store","store","store","store","pharmacy","pharmacy","pharmacy","hardware","hardware","hardware","library","library","bookstore","bookstore","gs","gs","gs","rs","rs","rs","rs","br","br","cl","cl","ch","ch","pd","pd","fd","fd","sc","sc","sc","of","of","of","of","of","cs","cs","cs","lq","lq","ga","ga","ga","wh","wh","bk","bk","po","po","mo","mo","mo"}, {}
+	local DECK, deck = {"gn","gn","house","house","house","house","house","house","house","house","house","house","house","house","house","house","store","store","store","store","pharmacy","pharmacy","pharmacy","hardware","hardware","hardware","library","library","bookstore","bookstore","gs","gs","gs","rs","rs","rs","rs","br","br","cl","cl","ch","ch","pd","pd","fd","fd","sc","sc","sc","of","of","of","of","of","cs","cs","cs","lq","lq","ga","ga","ga","wh","wh","bk","bk","po","po","mo","mo","mo"}, {}
 	for cy = 0, CELLS-1 do
 		for cx = 0, CELLS-1 do
 			local ox, oy, terrain = cx*CELL, cy*CELL, over_map[cy][cx]
@@ -822,7 +852,7 @@ end
 
 local MOVE_COST = {["."]=100, [":"]=100, a=100, y=100, C=200, S=200, F=200, D=200, M=200, W=200, f=400, O=300, ["_"]=100, ["/"]=120, [","]=160} -- 100 moves = 1 second at speed 100
 
-local SKILLS = {"melee","unarmed","bashing","cutting","piercing","dodging","first aid","fabrication","electronics","tailoring","cooking","survival"}
+local SKILLS = {"melee","unarmed","bashing","cutting","piercing","dodging","first aid","fabrication","electronics","tailoring","cooking","survival","marksmanship","handguns","rifles","shotguns","submachine guns","archery"}
 local BOOKS = { -- title: skill it teaches, highest level it can take you to
 	["Close Quarters"]={skill="melee", max=5},
 	["Footwork"]={skill="dodging", max=5},
@@ -1119,7 +1149,78 @@ local function attack(z, i)
 	spend(math.floor((w and w.cost or 60) * limbFactor("arm") * (1 + enc("arms")/100) - (p.stats.dex - 8) // 2))
 end
 
+function Life.chance(g, x, y) -- percent, from distance, how steady you are and your skill
+	local dist = math.sqrt((x-p.x)^2 + (y-p.y)^2)
+	local skill = (level(g[10]) + level("marksmanship")) / 2
+	local spread = g[3] + p.sway + math.max(0, 10 - skill)*2.5 - (p.stats.per - 8) - (p.stats.dex - 8)/2
+	local scale = g[10] == "shotguns" and 220 or 120
+	return math.clamp(math.floor(100 / (1 + math.max(1, spread) * dist / scale)), 2, 97)
+end
+function Life.targets()
+	local g, list = Life.GUNS[p.wield], {}
+	for _, z in Life.active() do
+		if (z.x-p.x)^2 + (z.y-p.y)^2 <= g[5]^2 and canSee(p.x, p.y, z.x, z.y) then table.insert(list, z) end
+	end
+	table.sort(list, function(a, b) return (a.x-p.x)^2 + (a.y-p.y)^2 < (b.x-p.x)^2 + (b.y-p.y)^2 end)
+	return list
+end
+function Life.target()
+	if not p.loaded[p.wield] or p.loaded[p.wield] == 0 then msg("It isn't loaded. Press r.") return end
+	local first = Life.targets()[1]
+	p.target = {x=first and first.x or p.x, y=first and first.y or p.y, n=1}
+end
+function Life.cursor(dx, dy)
+	local t, r = p.target, Life.GUNS[p.wield][5]
+	local x, y = t.x+dx, t.y+dy
+	if (x-p.x)^2 + (y-p.y)^2 <= r*r then t.x, t.y = x, y end
+end
+function Life.nextTarget()
+	local list = Life.targets()
+	if #list == 0 then return end
+	p.target.n = p.target.n % #list + 1
+	p.target.x, p.target.y = list[p.target.n].x, list[p.target.n].y
+end
+function Life.steady() -- one short moment of aiming
+	local quick = 0.86 - level("marksmanship")*0.012 - (p.stats.dex - 8)*0.005
+	p.sway = math.max(0, math.floor(p.sway*quick - 2))
+	spend(10)
+end
+function Life.fire()
+	local g, t = Life.GUNS[p.wield], p.target
+	if t.x == p.x and t.y == p.y then msg("Pick somewhere else to shoot.") return end
+	if not canSee(p.x, p.y, t.x, t.y) then msg("Something solid is in the way.") return end
+	local steps = math.max(math.abs(t.x-p.x), math.abs(t.y-p.y))
+	for i = 1, steps do -- windows on the way shatter
+		local x, y = p.x + math.round((t.x-p.x)*i/steps), p.y + math.round((t.y-p.y)*i/steps)
+		if map[y][x] == "o" then map[y][x] = "f" msg("Glass breaks!") end
+	end
+	for _ = 1, math.min(g.burst or 1, p.loaded[p.wield]) do
+		p.loaded[p.wield] -= 1
+		local z, i = zombieAt(t.x, t.y)
+		if z then
+			local roll, chance = rng:NextInteger(1, 100), Life.chance(g, t.x, t.y)
+			if roll <= chance then
+				local dmg = math.floor(g[4] * rng:NextNumber(0.7, 1.2) * (roll <= chance/4 and 2 or 1))
+				z.hp -= dmg
+				msg(roll <= chance/4 and "Critical hit!" or "Hit.")
+				practice(g[10], 8) practice("marksmanship", 5)
+				if z.hp <= 0 then z.dead = true table.remove(zombies, i) msg("It drops.") end
+			else
+				msg("You miss.")
+				practice(g[10], 3) practice("marksmanship", 2)
+			end
+		end
+		p.sway = math.min(100, p.sway + math.max(5, g[8] - level(g[10])*3 - (p.stats.str - 8)*2))
+	end
+	msg(g[1] == "arrows" and "Thwip." or "BANG!")
+	for _, z in Life.active() do
+		if math.max(math.abs(z.x-p.x), math.abs(z.y-p.y)) <= g[9] then z.alert, z.tx, z.ty = math.max(z.alert, 90), p.x, p.y end
+	end
+	p.target = nil
+	spend(g[6])
+end
 local function reach()
+	if Life.GUNS[p.wield] then Life.target() return end
 	local w = WEAPONS[p.wield]
 	if not w or w.reach < 2 then msg("Wield a spear to reach.") return end
 	local best, bestDist = nil, math.huge
@@ -1220,6 +1321,8 @@ local function aim() p.aim = true msg("Smash where? Press a direction.") end
 local function move(dx, dy)
 	if p.aim then p.aim = nil smash(dx, dy) return end
 	if p.exam then p.exam = nil Life.examine(dx, dy) return end
+	if p.target then Life.cursor(dx, dy) return end
+	p.sway = 100
 	local nx, ny = p.x+dx, p.y+dy
 	local z, i = zombieAt(nx, ny)
 	local t = tile(nx, ny)
@@ -1271,6 +1374,7 @@ local function wield(item)
 	local cost = (item and (access(item) + (WEAPONS[item] and WEAPONS[item].draw or 100))) or 100
 	if not spend(cost) then return end
 	local old = p.wield
+	p.sway = 100
 	if item then remove(item, true) end
 	if old and p.wield == old then
 		p.wield = nil
@@ -1482,6 +1586,8 @@ local RECIPES = {
 	{"trail mix", 2, "Food", 0, 60, {}, {{1, "crackers"}, {1, "chocolate"}}},
 	{"hot tea", 1, "Food", 0, 200, {"fire", "boil"}, {{1, "water"}, {1, "tea bag"}}},
 	{"hot coffee", 1, "Food", 0, 200, {"fire", "boil"}, {{1, "water"}, {1, "coffee"}}},
+	{"arrows", 4, "Weapons", 1, 900, {"cut"}, {{2, "stick"}, {1, "scrap"}}},
+	{"hunting bow", 1, "Weapons", 2, 3600, {"cut"}, {{2, "stick", "plank"}, {2, "rope", "thread"}}},
 	{"spear", 1, "Weapons", 0, 600, {"cut"}, {{2, "stick", "plank", "pipe"}, {1, "rag", "duct tape"}}},
 	{"knife spear", 1, "Weapons", 2, 900, {}, {{1, "spear"}, {1, "knife", "kitchen knife"}, {1, "duct tape", "wire", "rope"}}},
 	{"nail bat", 1, "Weapons", 1, 600, {"hammer"}, {{1, "bat"}, {1, "nails"}}},
@@ -1523,7 +1629,7 @@ end
 local RECIPE_SKILL = {thread="tailoring", rag="tailoring", ["leather scrap"]="tailoring", backpack="tailoring",
 	bandage="first aid", ["sterile bandage"]="first aid", disinfectant="first aid", ["leg splint"]="first aid", ["arm splint"]="first aid", cane="survival",
 	wire="electronics", ["circuit board"]="electronics", battery="electronics", ["radio part"]="electronics", beacon="electronics",
-	charcoal="survival", candle="survival", rope="survival", spear="survival"}
+	charcoal="survival", arrows="survival", ["hunting bow"]="survival", candle="survival", rope="survival", spear="survival"}
 local function skillFor(r)
 	return r[3] == "Food" and "cooking" or RECIPE_SKILL[r[1]] or "fabrication"
 end
@@ -1606,7 +1712,9 @@ local function pickUp()
 						if i and not findPocket(item) and p.wield then
 							msg("No pocket fits it and your hands are full.")
 						elseif i and spend(100) then
-							table.remove(pile, i) add(item) msg("Picked up: "..item)
+							local n = 0
+							repeat table.remove(pile, i) add(item) n += 1 i = Life.AMMO[item] and table.find(pile, item) until not i
+							msg("Picked up: "..item..(n > 1 and " x"..n or ""))
 						end
 						p.menu = nil
 						pickUp()
@@ -1668,6 +1776,20 @@ function Life.sleep()
 	end
 	p.sleeping, p.stamina = nil, 100
 	msg(string.format("You slept %.1f hours.", (p.turn - from)/3600))
+end
+
+function Life.reload()
+	local g = Life.GUNS[p.wield]
+	if not g then msg("You aren't holding a gun or bow.") return end
+	local need = g[2] - (p.loaded[p.wield] or 0)
+	local n = math.min(need, inv[g[1]] or 0)
+	if need <= 0 then msg("Already full.") return end
+	if n <= 0 then msg("You have no "..g[1]..".") return end
+	local gun = p.wield
+	if not spend(g[10] == "shotguns" and 100*n or g[7]) then return end -- too quick to stop and ask
+	for _ = 1, n do remove(g[1]) end
+	p.loaded[gun] = (p.loaded[gun] or 0) + n
+	msg("Loaded "..p.loaded[gun].."/"..g[2]..".")
 end
 
 function Life.aimExamine() p.exam = true msg("Examine what? Press a direction.") end
@@ -1792,6 +1914,8 @@ ICONS["bn"] = {rgb(97,56,28),"................",".......XXX......","......X...X.
 
 ICONS.shelter = {rgb(140,230,200), table.unpack(SHOP)}
 
+ICONS.gn = {rgb(200,80,60), table.unpack(SHOP)}
+
 local mapBox = make("Frame", root, 0, 0, 1, 1, {Visible=false, ZIndex=4, BackgroundColor3=rgb(0,0,0), Active=true})
 local board = make("Frame", mapBox, 0.005, 0.01, 0.73, 0.98, {ZIndex=4, BackgroundTransparency=1})
 local info = make("TextLabel", mapBox, 0.75, 0.02, 0.24, 0.5, {ZIndex=4, TextXAlignment=Enum.TextXAlignment.Left, TextYAlignment=Enum.TextYAlignment.Top})
@@ -1820,7 +1944,7 @@ end
 drawIcon({frame = marker}, "@")
 local youMark = make("TextLabel", board, 0, 0, 1/MW, 1/MH, {ZIndex=7, BackgroundTransparency=1, Text="@"})
 
-local NAMES = {H="house", S="grocery store", P="pharmacy", W="hardware store", R="radio station", F="forest", ["."]="field", gs="gas station", rs="restaurant", br="bar", cl="clinic", ch="church", pd="police station", fd="fire station", sc="school", of="office", cs="clothing store", lq="liquor store", ga="garage", wh="warehouse", bk="bank", po="post office", mo="motel", cb="cabin", bn="barn", shelter="evacuation shelter", ["?"]="unexplored", L="library", B="bookstore"}
+local NAMES = {H="house", S="grocery store", P="pharmacy", W="hardware store", R="radio station", F="forest", ["."]="field", gs="gas station", rs="restaurant", br="bar", cl="clinic", ch="church", pd="police station", fd="fire station", sc="school", of="office", cs="clothing store", lq="liquor store", ga="garage", wh="warehouse", bk="bank", po="post office", mo="motel", cb="cabin", bn="barn", shelter="evacuation shelter", gn="gun shop", ["?"]="unexplored", L="library", B="bookstore"}
 local function overview()
 	local pcx, pcy = (p.x-1)//CELL, (p.y-1)//CELL
 	for cy = math.max(0,pcy-2), math.min(CELLS-1,pcy+2) do
@@ -1949,9 +2073,12 @@ do
 local SHEET_SKILLS = {
 	{"Crafting", {"cooking","electronics","fabrication","survival","tailoring"}},
 	{"Care", {"first aid"}},
+	{"Ranged", {"marksmanship","handguns","rifles","shotguns","submachine guns","archery"}},
 	{"Combat", {"bashing","cutting","dodging","melee","piercing","unarmed"}},
 }
 for k, v in {
+	marksmanship="Steadies every ranged weapon and quickens aiming.", handguns="Accuracy with pistols.", rifles="Accuracy with rifles.",
+	shotguns="Accuracy with shotguns.", ["submachine guns"]="Accuracy with submachine guns.", archery="Accuracy with bows.",
 	cooking="Turns raw ingredients into filling meals and hot drinks.", electronics="Needed to salvage and build circuits, batteries and radio parts.",
 	fabrication="General building. Higher levels craft faster.", survival="Making do: spears, rope, candles and charcoal.",
 	tailoring="Cloth work, from rags and thread up to a backpack.", ["first aid"]="Bandages restore more, and unlocks medical recipes.",
@@ -1984,7 +2111,7 @@ boxes.skills.Visible = false
 
 local line = 0
 local function skillRow(text, skill)
-	local b = make("TextButton", skillBox, 0.02, 0.01 + line*0.0645, 0.96, 0.063, {ZIndex=9, Text=text, RichText=true,
+	local b = make("TextButton", skillBox, 0.02, 0.005 + line*0.043, 0.96, 0.042, {ZIndex=9, Text=text, RichText=true,
 		TextScaled=false, BackgroundColor3=rgb(0,0,0), TextXAlignment=Enum.TextXAlignment.Left})
 	line += 1
 	if skill then
@@ -2078,6 +2205,8 @@ JOBS = { -- name, cost, skill levels, carried items, extra clothing
 	{"Electrician", 2, {electronics=3, fabrication=1}, {"screwdriver","wire","wire","battery"}, {"work gloves"}},
 	{"Carpenter", 2, {fabrication=3, bashing=1}, {"hammer","saw","nails","nails"}, {"work gloves"}},
 	{"Camper", 2, {survival=3}, {"hatchet","matches","trail mix","water"}, {"backpack"}},
+	{"Off-Duty Officer", 3, {handguns=2, marksmanship=1}, {"9mm pistol","9mm rounds","9mm rounds","9mm rounds","9mm rounds","9mm rounds","9mm rounds","9mm rounds","9mm rounds","9mm rounds","9mm rounds"}, {"holster"}},
+	{"Hunter", 3, {rifles=2, marksmanship=1, survival=1}, {".22 rifle",".22 rounds",".22 rounds",".22 rounds",".22 rounds",".22 rounds",".22 rounds",".22 rounds",".22 rounds",".22 rounds",".22 rounds"}, {"gun sling"}},
 	{"Night Guard", 3, {melee=2, bashing=2, dodging=1}, {"bat","bandage"}, {"police vest","hard hat"}},
 }
 end
@@ -2330,6 +2459,15 @@ function render()
 		"",
 		paint("#777777", "? touch buttons   x look   m map"),
 	}
+	if p.wield and Life.GUNS[p.wield] then
+		local g = Life.GUNS[p.wield]
+		table.insert(lines, 15, "Ammo "..(p.loaded[p.wield] or 0).."/"..g[2].."  (spare "..(inv[g[1]] or 0)..")")
+		if p.target then
+			lines = {paint("#ffdd66", "AIMING: "..p.wield), "", "Hit chance "..Life.chance(g, p.target.x, p.target.y).."%",
+				bar("STEADY", 100 - p.sway), "Rounds "..p.loaded[p.wield].."/"..g[2], zombieAt(p.target.x, p.target.y) and "Target: zombie" or "Target: nothing",
+				"", "move: cursor   , next target", ".  aim a moment", "f  fire now", "c  careful shot   p  precise shot", "space  cancel"}
+		end
+	end
 	stats.Text = table.concat(lines, "\n")
 	local recent = {}
 	for n, line in log do
@@ -2338,8 +2476,9 @@ function render()
 	logBox.Text = table.concat(recent, "\n")
 	drawSheet()
 	Maker.draw()
-	if p.look then
-		local col, row = p.look.x - p.x + (VW+1)//2, p.look.y - p.y + (VH+1)//2
+	local mark = p.target or p.look
+	if mark then
+		local col, row = mark.x - p.x + (VW+1)//2, mark.y - p.y + (VH+1)//2
 		if col >= 1 and row >= 1 and col <= VW and row <= VH then local cell = cells[(row-1)*VW + col]
 			cell.BackgroundColor3 = rgb(170,140,20)
 			Life.drawn[cell] = nil end
@@ -2462,6 +2601,9 @@ end)
 button("move \"", 0.65, 0.01, 0.038, 0.06, function() act(Life.menu) end)
 button("sleep $", 0.005, 0.08, 0.1, 0.06, function() act(Life.sleep) end)
 button("examine e", 0.11, 0.08, 0.11, 0.06, function() act(Life.aimExamine) end)
+button("reload r", 0.23, 0.08, 0.1, 0.06, function() act(Life.reload) end)
+button("shoot", 0.34, 0.08, 0.08, 0.06, function() if p.target then act(Life.fire) else act(reach) end end)
+button("aim .", 0.43, 0.08, 0.08, 0.06, function() if p.target then act(Life.steady) end end)
 button("+", 0.005, 0.01, 0.04, 0.06, function() zoomBy(-1) end)
 button("-", 0.05, 0.01, 0.04, 0.06, function() zoomBy(1) end)
 for i, d in PAD do
@@ -2523,6 +2665,23 @@ local function onKey(code)
 		elseif code == K.M or code == K.Space then toggleMap() render() end
 		return
 	end
+	if p.target then
+		if d then act(function() Life.cursor(d[1], d[2]) end)
+		elseif code == K.Comma then act(Life.nextTarget)
+		elseif code == K.Period then act(Life.steady)
+		elseif code == K.F then act(Life.fire)
+		elseif code == K.C or code == K.P then
+			act(function()
+				local goal = code == K.P and 0 or 15
+				for _ = 1, 40 do
+					if p.sway <= goal or p.hurt or over then break end
+					Life.steady()
+				end
+				if p.target and not p.hurt and not over then Life.fire() end
+			end)
+		elseif code == K.Space or code == K.Q then p.target = nil render() end
+		return
+	end
 	if (p.aim or p.exam) and not d then p.aim, p.exam = nil, nil msg("Never mind.") end
 	if p.look then
 		if d then
@@ -2549,7 +2708,7 @@ local function onKey(code)
 	elseif code == K.E and shift then fn = COMMANDS[5][2]
 	elseif code == K.I then fn = inventory -- shift+i gets past Studio's own shortcut
 	elseif not shift then
-		local plain = {[K.I]=inventory, [K.G]=pickUp, [K.W]=wieldMenu, [K.D]=COMMANDS[4][2], [K.A]=apply, [K.C]=closeDoors, [K.F]=reach, [K.M]=toggleMap, [K.V]=Life.run, [K.E]=Life.aimExamine, [K.S]=aim}
+		local plain = {[K.I]=inventory, [K.G]=pickUp, [K.W]=wieldMenu, [K.D]=COMMANDS[4][2], [K.A]=apply, [K.C]=closeDoors, [K.F]=reach, [K.M]=toggleMap, [K.V]=Life.run, [K.R]=Life.reload, [K.E]=Life.aimExamine, [K.S]=aim}
 		fn = plain[code]
 	end
 	if fn then act(fn) end
